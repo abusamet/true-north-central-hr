@@ -1,0 +1,7 @@
+{
+  "name": "True North Central HR",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "forwardPorts": [8801],
+  "portsAttributes": { "8801": { "label": "True North Central HR", "onAutoForward": "openBrowser" } },
+  "postCreateCommand": "echo 'Run: python3 app.py  then open forwarded port 8801. Tests: make test'"
+}
