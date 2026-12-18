@@ -64,3 +64,24 @@ Base: http://127.0.0.1:8801 · Auth: `Authorization: Bearer <token>`
 | GET | /api/employees/{id}/history | public | transfer history + record counts |
 | POST | /api/joining/offer-decision | code/token+mobile | accept/decline (timestamped, final) |
 | POST | /api/joining/appointment-letter | code/token+mobile | approved letter download (HTML) |
+
+| GET | /api/staff/dashboard | staff | dashboard + month-end summary |
+| GET/POST/PUT | /api/staff/employees[/{id}[/id-card]] | HR/self | employee mgmt + ID card |
+| GET/POST | /api/staff/attendance[/qr,/qr-scan,/import,/register,/corrections,/auto-absent,/auto-checkout] | staff | auto attendance |
+| GET/POST | /api/staff/shifts[/assign] | HR | roster/shifts |
+| GET/POST | /api/staff/leaves[/{id}/approve|reject,/balance/{id}] | staff | leave |
+| GET/POST | /api/staff/payroll[/run,/items/{id}/pay|payslip] | Finance/HR | payroll runs |
+| GET/POST | /api/staff/pipeline[/move], /merit, /crm | HR | pipeline/merit/CRM |
+| GET/POST | /api/staff/exams/{id}/hall-pin|publish-results|selection-only | HR | exam mgmt |
+| GET/POST | /api/staff/viva, /examiners[/assign], /examiner-payments[/approve] | HR/Finance | viva/examiner |
+| GET/POST | /api/staff/onboarding, /notices, /reports[/{kind}.csv] | staff | onboarding/reports |
+| GET/POST | /api/staff/month-pack[/generate] ?format=print|csv | staff | month-end pack |
+| GET/POST/PUT | /api/staff/settings, /users, /org/{companies,departments}, /audit | admin/HR | settings |
+| GET/POST | /api/staff/hrms[/{id}/approve|reject|complete|return|close|print] | staff | HRMS records |
+| GET | /api/staff/approvals | staff | approval inbox |
+| GET/POST | /api/staff/automation[/jobs/{name}/run|toggle,/rules/{id}/toggle,/outbox/send] | HR | automation |
+| POST | /api/cron/run-due (X-Cron-Secret) | cron | run due jobs |
+| GET/POST | /api/staff/crud/{table}, /trash, /crud/{table}/{id}/restore | HR | universal CRUD |
+| GET/POST | /api/staff/ai/chat, /ai/history, /ai/insights | Super/HR Admin | Admin AI |
+| GET/POST | /api/staff/search, /backup, /api-keys, /webhooks, /sessions, /totp/*, /me | staff | improvements |
+| GET | /job/{id}, /faq, /privacy, /terms, /notices-page, /status, /manifest.webmanifest | public | pages/PWA |

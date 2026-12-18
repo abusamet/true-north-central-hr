@@ -1,4 +1,14 @@
 # Changelog
+## v0.4.0 — 2026-12-18
+- Staff Workspace (role sidebar + permission matrix), employee mgmt, Auto Attendance (QR/geofence/
+  shifts/auto-absent/auto-checkout/biometric CSV/corrections), leave balances, payroll runs.
+- Pipeline/merit/CRM/match score, exam/viva/examiner mgmt + examiner payments + 3rd-examiner flag.
+- HRMS modules (appraisal→exit), approval inbox, self-service.
+- Automation Engine (13 jobs, rules, outbox dry-run, cron/scheduler), Month-End Report Pack.
+- Professional A4 print system, Admin AI Assistant (offline EN/BN/Banglish, confirmed actions).
+- Universal CRUD + trash, EN/BN + dark mode + PWA + a11y, search, backup, API keys/webhooks,
+  TOTP, sessions, rate limiting, deep-link jobs, expired auto-close, duplicate detection, FAQ/privacy/terms/status.
+- Codespaces devcontainer + Makefile. 210 tests.
 ## v0.3.0 — 2026-12-18
 - Exam portal: windows/countdown/waiting room auto-unlock, Hall PIN entry, screen-lock proctoring
   (5s warning, 2nd leave auto-submit), single attempt, sequential admit cards.

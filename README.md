@@ -5,7 +5,7 @@
 <p align="center">
 <img src="https://img.shields.io/badge/license-MIT-c9a227" alt="MIT">
 <img src="https://img.shields.io/badge/python-3.11%2B-0a1f44" alt="Python">
-<img src="https://img.shields.io/badge/version-v0.3.0-c9a227" alt="Version">
+<img src="https://img.shields.io/badge/version-v0.4.0-c9a227" alt="Version">
 <img src="https://img.shields.io/badge/PRs-welcome-137a4b" alt="PRs welcome">
 </p>
 
@@ -72,6 +72,30 @@ and was exercised in a live end-to-end smoke run on a fresh database before rele
 | Employee transfer with continuity + history/approver/effective date | transfer test (record id + attendance preserved) |
 | Attendance, leave approve, payroll, payslip | employee-core tests + smoke |
 | Public portals buttons + footer links | UI render check |
+| Staff Workspace: role sidebar (Super Admin/HR Admin/Dept Head/Finance/Employee), dashboard + month-end summary | permission + dashboard API tests |
+| Employee mgmt: search/filter, profile, add/edit, status, transfer, ID card print | CRUD + ID-card tests |
+| Auto Attendance: rotating daily QR token, geofence check + override request, late/grace/overtime/early flags | QR expiry + geofence + flags unit/API tests |
+| Auto rules: auto-absent, auto-checkout flagged, shifts/roster, weekly off, biometric CSV import dedupe | automation + import tests |
+| Attendance dashboard/register grid/CSV/print, correction request→HR approve | correction flow test |
+| Leave balances/accrual, dept-head scoped approval | balance + scope tests |
+| Payroll run generate, loan EMI deduction, pay status, payslip print | payroll run test |
+| Pipeline board + move stage, merit list weighted, profile ranking, match score, CRM notes/tags | pipeline/merit/match tests |
+| Exam mgmt: Hall PIN rotate, check-in/proctor monitor, publish results, selection-only toggle | exam mgmt tests |
+| Viva/examiner mgmt, examiner per-copy payment + settlement, 3rd-examiner divergence flag | payment/divergence tests |
+| Onboarding mgmt, notices targeted, reports + CSV, settings/users/org CRUD, audit viewer | API tests |
+| HRMS: appraisal, training+certificates, assets, documents+expiry alerts, expenses, loans/EMI, tickets, disciplinary, promotion, resignation/exit settlement, holidays, letters | per-kind create/approve tests |
+| Approval inbox, employee self-service (profile/attendance/leave/payslips/password) | inbox + self tests |
+| Automation Engine: 13 jobs registry, run-now/toggle, rules, outbox queue/retry (dry-run), activity feed, cron endpoint + scheduler env | job/rule/outbox tests |
+| Month-End Report Pack: generate/archive/deltas/print/CSV, dashboard default summary | pack aggregate/archive/delta tests |
+| Professional print: A4 letterhead/ref/date/tables/signatures/footer for pack/payslip/letters/admit/ID/register | print marker tests |
+| Admin AI Assistant: offline EN/BN/Banglish chat over system data, confirmed actions, insights/anomalies, history | intent/action/permission tests |
+| Applicants per job: select + Shortlist selected, auto-shortlist threshold preview/apply, shortlisted CSV/Excel/print sheet, CV download + bulk CV pack | shortlist tests |
+| Universal CRUD: edit/delete/select-all/bulk delete/approve/reject/export, soft-delete trash+restore, audit | CRUD tests |
+| EN/BN toggle, dark mode, PWA manifest, accessibility (aria/focus), global search | UI + search tests |
+| Backup/export JSON + restore, API keys, webhooks, TOTP 2FA, sessions revoke, login rate limit, health/status | unit + API tests |
+| Deep-link job URLs, company/dept/location/type filters + sort, expired circular auto-close, duplicate detection | API tests |
+| FAQ/privacy/terms/notices/status pages | page tests |
+
 
 ## Architecture
 <p align="center"><img src="assets/architecture.svg" alt="Architecture" width="100%"></p>
@@ -92,6 +116,9 @@ python3 app.py
 | Super Admin | admin@truenorthdigital.tech | Admin@123 |
 | HR | hr@truenorthdigital.tech | Hr@12345 |
 | Dept Head | head@truenorthdigital.tech | Head@123 |
+| HR Admin | hradmin@truenorthdigital.tech | HrAdmin@123 |
+| Finance | finance@truenorthdigital.tech | Finance@123 |
+| Employee | employee@truenorthdigital.tech | Employee@123 |
 | Candidate | candidate@example.com | Candidate@123 |
 | Guest Dashboard | Application Code `TN-2026-0001` | mobile `01700000000` |
 | Viva Panelist | `PANEL-001` | Panel@123 |
@@ -101,6 +128,18 @@ python3 app.py
 
 Seeded exam windows: HR Executive (upcoming, waiting-room countdown), Digital Marketing Executive (live),
 Sales Executive (window closed, revised schedule).
+
+## GitHub Codespaces
+Click **Code → Codespaces → Create codespace on main**, wait for setup, then run `python3 app.py`
+(or `make run`) and open the forwarded port **8801**. Tests: `make test`.
+
+## Automation deployment
+In-process scheduler: `TNHR_AUTOMATION=1 python3 app.py`. Or cron:
+```cron
+*/15 * * * * curl -X POST -H "X-Cron-Secret: $TNHR_CRON_SECRET" http://127.0.0.1:8801/api/cron/run-due
+```
+Set `TNHR_CRON_SECRET` in the environment. Email/SMS/webhook delivery needs provider keys
+(`TNHR_SMTP_HOST`, `TNHR_SMS_API_KEY`, `TNHR_WEBHOOK_URL`); without them the outbox queues dry-run.
 
 ## Tests
 ```bash
@@ -115,10 +154,12 @@ Ready-to-use HR assistant prompts and the recruitment automation workflow live i
 - Screen-lock proctoring is browser-level (visibility/blur/fullscreen + 5-second warning + auto-submit) — strong for online screening, not a substitute for supervised exams or dedicated proctoring software.
 - Google sign-in is an OAuth adapter stub: the button/config state are real, but live Google authentication needs your own `GOOGLE_CLIENT_ID`/secret and Google Cloud redirect setup.
 - Payroll is a summary demo, not a statutory payroll engine.
+- Admin AI is a deterministic offline engine; LLM adapter needs OPENAI_API_KEY/ANTHROPIC_API_KEY.
+- Biometric attendance is a CSV import adapter; live device integration needs hardware/vendor API.
 - Not on PyPI; install from git as above.
 
 ## Roadmap
-- Email/SMS notifications, CV file upload + parsing, question bank import, Bengali UI toggle, Docker image, role-scoped department views.
+- Email/SMS provider wiring, CV file upload + parsing, question bank import, Docker image.
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please keep all sample data fictional.

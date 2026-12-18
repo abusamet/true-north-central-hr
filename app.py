@@ -6,7 +6,7 @@ Zero-install Python 3.11+ stdlib full-stack: http.server + SQLite.
 Run: python3 app.py  ->  http://127.0.0.1:8801
 """
 from __future__ import annotations
-import csv, hashlib, hmac, io, json, os, re, secrets, sqlite3, time
+import csv, hashlib, html, hmac, io, json, os, re, secrets, sqlite3, time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -344,11 +344,180 @@ def onboarding_complete(form: dict) -> tuple[bool, list]:
         if not docs.get(d): missing.append("document:" + d)
     return (not missing), missing
 
+def esc(x):
+    return html.escape(str(x if x is not None else ""))
+def table_html(recs, fields):
+    if not recs: return "<p>No records.</p>"
+    return "<table><tr>"+"".join(f"<th>{esc(f)}</th>" for f in fields)+"</tr>"+"".join(
+        "<tr>"+"".join(f"<td>{esc(r.get(f,''))}</td>" for f in fields)+"</tr>" for r in recs)+"</table>"
 def to_csv(rows: list[dict], fields: list[str]) -> str:
     buf = io.StringIO(); w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     w.writeheader()
     for r in rows: w.writerow(r)
     return buf.getvalue()
+
+
+# ---------- v0.4 staff suite: pure helpers ----------
+import math as _math
+STAFF_PERMISSIONS = {
+    "Super Admin": ["*"],
+    "HR Admin": ["dashboard","employees","attendance","leave","payroll","pipeline","exams","viva","onboarding","notices","reports","settings","hrms","automation","self"],
+    "HR": ["dashboard","employees","attendance","leave","payroll","pipeline","exams","viva","onboarding","notices","reports","settings","hrms","automation","self"],
+    "Dept Head": ["dashboard","employees","attendance","leave","pipeline","notices","reports","hrms","self"],
+    "Finance": ["dashboard","payroll","reports","notices","self"],
+    "Employee": ["dashboard","notices","self"],
+}
+def can_access(role: str, module: str) -> bool:
+    perms = STAFF_PERMISSIONS.get(role, [])
+    return "*" in perms or module in perms
+def haversine_m(lat1, lng1, lat2, lng2) -> float:
+    R = 6371000.0
+    p1, p2 = _math.radians(float(lat1)), _math.radians(float(lat2))
+    dp = _math.radians(float(lat2)-float(lat1)); dl = _math.radians(float(lng2)-float(lng1))
+    a = _math.sin(dp/2)**2 + _math.cos(p1)*_math.cos(p2)*_math.sin(dl/2)**2
+    return 2*R*_math.asin(_math.sqrt(a))
+def geofence_check(lat, lng, office_lat, office_lng, radius_m) -> dict:
+    if lat is None or lng is None:
+        return {"ok": False, "distance_m": None, "reason": "location unavailable"}
+    d = haversine_m(lat, lng, office_lat, office_lng)
+    return {"ok": d <= float(radius_m), "distance_m": round(d, 1), "radius_m": float(radius_m)}
+def qr_attendance_token(company: str, day: str, secret: str) -> str:
+    sig = hmac.new(secret.encode(), f"{company}|{day}".encode(), hashlib.sha256).hexdigest()[:12].upper()
+    return f"TNQR-{day.replace('-','')}-{sig}"
+def verify_qr_token(token: str, company: str, day: str, secret: str) -> bool:
+    return hmac.compare_digest((token or "").strip().upper(), qr_attendance_token(company, day, secret))
+def _mins(t):
+    if not t: return None
+    p = str(t).split(":"); return int(p[0])*60 + int(p[1])
+def attendance_flags(check_in, check_out, shift_start="09:00", shift_end="18:00", grace_min=15) -> dict:
+    ci, co, ss, se = _mins(check_in), _mins(check_out), _mins(shift_start), _mins(shift_end)
+    late = max(0, ci - ss - grace_min) if ci is not None else 0
+    early = max(0, se - co) if co is not None else 0
+    overtime = max(0, co - se) if co is not None else 0
+    worked = max(0, co - ci) if (ci is not None and co is not None) else 0
+    return {"late_min": late, "is_late": late > 0, "early_leave_min": early,
+            "overtime_min": overtime, "worked_min": worked}
+def is_weekly_off(day: str, weekly_off: str = "Friday") -> bool:
+    try: return date.fromisoformat(day).strftime("%A") == weekly_off
+    except Exception: return False
+LEAVE_ENTITLEMENT = {"Casual": 10, "Sick": 14, "Annual": 15, "Earned": 15}
+def leave_balance(kind: str, used: int, accrued_extra: int = 0) -> dict:
+    total = LEAVE_ENTITLEMENT.get(kind, 10) + accrued_extra
+    return {"kind": kind, "entitlement": total, "used": used, "remaining": max(0, total-used)}
+def emi_schedule(principal: float, months: int) -> list:
+    months = max(1, int(months)); emi = round(float(principal)/months, 2)
+    return [{"installment": i+1, "amount": emi} for i in range(months)]
+def final_settlement(basic: float, notice_days: int, served_days: int, leave_remaining: int = 0) -> dict:
+    daily = float(basic)/30.0
+    shortfall = max(0, notice_days-served_days)
+    return {"daily_rate": round(daily,2), "notice_shortfall_days": shortfall,
+            "notice_deduction": round(daily*shortfall,2),
+            "leave_encashment": round(daily*leave_remaining,2),
+            "net": round(daily*leave_remaining - daily*shortfall,2)}
+def next_run_at(last_run_ts: float, interval_min: int) -> float:
+    return (last_run_ts or 0) + max(1,int(interval_min))*60
+def job_due(last_run_ts, interval_min: int, now_ts: float, enabled: bool = True) -> bool:
+    return bool(enabled) and now_ts >= next_run_at(last_run_ts or 0, interval_min)
+def expiry_alert_level(days_left: int):
+    for d in (1,7,30):
+        if days_left <= d: return d
+    return None
+
+
+# ---------- research + improvement helpers ----------
+def match_score(cv: dict, job: dict) -> dict:
+    text = " ".join(str(cv.get(k,"")) for k in ("skills","education","experience","designation","training")).lower()
+    req = (str(job.get("requirements","")) + " " + str(job.get("title",""))).lower()
+    words = [w for w in re.findall(r"[a-z]{3,}", req) if w not in ("and","the","for","with","years","experience","related")]
+    uniq = sorted(set(words)); hit = [w for w in uniq if w in text]
+    score = round(100*len(hit)/len(uniq)) if uniq else 0
+    return {"score": score, "matched": hit, "missing": [w for w in uniq if w not in hit],
+            "note": "HR-assist only — never auto-rejects a candidate."}
+def duplicate_application(existing: list, email: str, mobile: str, nid: str = "") -> dict:
+    reasons = []
+    for a in existing:
+        cv = a.get("cv") if isinstance(a.get("cv"), dict) else json.loads(a.get("cv") or "{}")
+        if email and (a.get("email","").lower() == email.lower()): reasons.append("same email")
+        if mobile and normalize_mobile(cv.get("phone","")) == normalize_mobile(mobile): reasons.append("same mobile")
+        if nid and cv.get("nid") and hashlib.sha256(str(cv["nid"]).encode()).hexdigest() == hashlib.sha256(str(nid).encode()).hexdigest():
+            reasons.append("same NID")
+    return {"duplicate": bool(reasons), "reasons": sorted(set(reasons))}
+def merit_score(profile: float, mcq: float, written: float, viva: float, weights=None) -> float:
+    w = weights or {"profile": .2, "mcq": .3, "written": .3, "viva": .2}
+    return round(profile*w["profile"] + mcq*w["mcq"] + written*w["written"] + viva*w["viva"], 2)
+def examiner_payment(copies: int, rate: float) -> dict:
+    return {"copies": copies, "rate_per_copy": rate, "total": round(copies*rate, 2)}
+def needs_third_examiner(marks: list, threshold: float = 20) -> bool:
+    return len(marks) >= 2 and (max(marks) - min(marks)) >= threshold
+import base64 as _b64, struct as _struct
+def totp_secret() -> str:
+    return _b64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+def totp_code(secret_b32: str, at: float | None = None, digits: int = 6) -> str:
+    key = _b64.b32decode(secret_b32 + "=" * (-len(secret_b32) % 8))
+    counter = int((at or time.time()) // 30)
+    digest = hmac.new(key, _struct.pack(">Q", counter), hashlib.sha1).digest()
+    off = digest[-1] & 0x0F
+    code = (_struct.unpack(">I", digest[off:off+4])[0] & 0x7FFFFFFF) % (10**digits)
+    return str(code).zfill(digits)
+def verify_totp(secret_b32: str, code: str, at: float | None = None) -> bool:
+    now = at or time.time()
+    return any(hmac.compare_digest(totp_code(secret_b32, now + d*30), str(code).strip()) for d in (-1, 0, 1))
+_RATE = {}
+def rate_limited(key: str, limit: int = 10, window: int = 300, now: float | None = None) -> bool:
+    now = now or time.time()
+    hits = [t for t in _RATE.get(key, []) if now - t < window]
+    hits.append(now); _RATE[key] = hits
+    return len(hits) > limit
+def ics_event(title, start_iso, venue=""):
+    dt = str(start_iso).replace("-", "").replace(":", "").replace(" ", "T")[:15]
+    return ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//True North Central HR//EN\r\nBEGIN:VEVENT\r\n"
+            f"UID:{secrets.token_hex(8)}@truenorthdigital.tech\r\nDTSTART:{dt}\r\nSUMMARY:{title}\r\nLOCATION:{venue}\r\n"
+            "END:VEVENT\r\nEND:VCALENDAR\r\n")
+
+# ---------- professional print system ----------
+def print_doc(title, ref, body_html, company="True North Digital", address="Dhaka, Bangladesh"):
+    ts = datetime.now().strftime("%d %b %Y, %I:%M %p")
+    return f"""<!doctype html><html><head><meta charset="utf-8"><title>{title} — {company}</title>
+<style>@page{{size:A4;margin:18mm 16mm}}body{{font-family:Georgia,'Times New Roman',serif;color:#111;margin:0}}
+.letterhead{{border-bottom:3px solid #c9a227;padding-bottom:10px;display:flex;justify-content:space-between;align-items:center}}
+.logo{{font-family:Arial,sans-serif;font-weight:800;font-size:24px;color:#0a1f44}}.logo span{{color:#c9a227}}
+.co{{font-family:Arial,sans-serif;text-align:right;font-size:12px;color:#333}}
+h1{{font-family:Arial,sans-serif;color:#0a1f44;font-size:20px;margin:22px 0 4px;text-align:center;text-transform:uppercase;letter-spacing:1px}}
+.meta{{font-family:Arial,sans-serif;font-size:12px;display:flex;justify-content:space-between;border-bottom:1px solid #ccc;padding:8px 0;margin-bottom:16px}}
+table{{border-collapse:collapse;width:100%;font-family:Arial,sans-serif;font-size:13px;margin:12px 0}}
+th,td{{border:1px solid #999;padding:7px 10px;text-align:left}}th{{background:#0a1f44;color:#fff}}
+tr.total td{{font-weight:bold;background:#f3ecd4}}.photo{{width:110px;height:130px;border:2px solid #0a1f44;display:flex;align-items:center;justify-content:center;font-family:Arial;font-size:11px;color:#555;text-align:center}}
+.qr{{width:90px;height:90px;border:2px dashed #666;display:flex;align-items:center;justify-content:center;font-family:Arial;font-size:10px;text-align:center;color:#555}}
+.signs{{display:flex;justify-content:space-between;margin-top:56px;font-family:Arial,sans-serif;font-size:12px}}
+.signs div{{border-top:1px solid #111;padding-top:6px;width:30%;text-align:center}}
+footer{{margin-top:40px;border-top:1px solid #ccc;padding-top:8px;font-family:Arial,sans-serif;font-size:10px;color:#555;display:flex;justify-content:space-between}}
+.printbtn{{position:fixed;top:12px;right:12px;background:#0a1f44;color:#fff;border:0;padding:10px 18px;border-radius:8px;cursor:pointer}}
+@media print{{.printbtn{{display:none}}body{{color:#000}}th{{background:#fff;color:#000}}}}
+</style></head><body>
+<button class="printbtn" onclick="print()">🖨 Print / Save PDF</button>
+<div class="letterhead"><div class="logo">TRUE <span>NORTH</span></div>
+<div class="co"><b>{company}</b><br>Central HR &amp; Administration<br>{address}</div></div>
+<h1>{title}</h1>
+<div class="meta"><span>Reference: <b>{ref}</b></span><span>Date: {date.today().strftime('%d %B %Y')}</span></div>
+{body_html}
+<div class="signs"><div>Prepared by</div><div>Approved by</div><div>Authorized Signature</div></div>
+<footer><span>Confidential — for official use only. Generated {ts}.</span><span>Page <span class="pageno">1</span></span></footer>
+</body></html>"""
+def admit_card_print(name, roll, app_id, post, company, schedule, venue, duration, marks):
+    body = f"""<div style="display:flex;gap:20px;justify-content:space-between">
+<div style="flex:1"><table>
+<tr><th>Candidate Name</th><td>{name}</td></tr><tr><th>Exam Roll ID</th><td>{roll}</td></tr>
+<tr><th>Application Code</th><td>{app_id}</td></tr><tr><th>Post</th><td>{post}</td></tr>
+<tr><th>Company</th><td>{company}</td></tr></table></div>
+<div><div class="photo">Candidate Photo</div><div class="qr" style="margin-top:10px">QR / Barcode<br>verification area</div></div></div>
+<table><tr><th>Exam Schedule</th><th>Venue</th><th>Duration</th><th>Full Marks</th></tr>
+<tr><td>{schedule}</td><td>{venue}</td><td>{duration}</td><td>{marks}</td></tr></table>
+<h3 style="font-family:Arial">Instructions</h3><ol style="font-family:Arial;font-size:13px">
+<li>Bring this admit card and a photo ID to the exam.</li>
+<li>Check in with your Exam Hall PIN before the scheduled start; the timer cannot be paused.</li>
+<li>One attempt only. Leaving the exam screen may auto-submit your answers.</li>
+<li>Mobile phones and smart devices are not permitted during the exam.</li></ol>"""
+    return print_doc("Examination Admit Card", f"ADM-{roll}", body, company)
 
 # ---------- storage ----------
 def db() -> sqlite3.Connection:
@@ -382,24 +551,91 @@ TABLES = {
  "onboardings": "id INTEGER PRIMARY KEY, application_id INTEGER UNIQUE, token TEXT UNIQUE, status TEXT DEFAULT 'Invited', form TEXT DEFAULT '{}', submitted_at TEXT",
  "proctor_events": "id INTEGER PRIMARY KEY, attempt_id INTEGER, application_id INTEGER, exam_id INTEGER, kind TEXT, detail TEXT, away_seconds REAL DEFAULT 0, leave_count INTEGER DEFAULT 0, created TEXT",
  "exam_entry_sessions": "token TEXT PRIMARY KEY, checkin_id INTEGER, application_id INTEGER, exam_id INTEGER, attempt_id INTEGER, created REAL",
+ "settings": "k TEXT PRIMARY KEY, v TEXT",
+ "shifts": "id INTEGER PRIMARY KEY, name TEXT, start TEXT, end TEXT, grace_min INTEGER DEFAULT 15, weekly_off TEXT DEFAULT 'Friday'",
+ "payroll_runs": "id INTEGER PRIMARY KEY, month TEXT UNIQUE, status TEXT DEFAULT 'Generated', total REAL DEFAULT 0, created TEXT, created_by TEXT",
+ "payroll_items": "id INTEGER PRIMARY KEY, run_id INTEGER, employee_id INTEGER, basic REAL, allowances REAL, deductions REAL, net REAL, status TEXT DEFAULT 'Unpaid', UNIQUE(run_id,employee_id)",
+ "attendance_corrections": "id INTEGER PRIMARY KEY, employee_id INTEGER, day TEXT, requested_in TEXT, requested_out TEXT, reason TEXT, status TEXT DEFAULT 'Pending', created TEXT, decided_by TEXT",
+ "hr_records": "id INTEGER PRIMARY KEY, kind TEXT, employee_id INTEGER, title TEXT, data TEXT DEFAULT '{}', status TEXT DEFAULT 'Open', created TEXT, updated TEXT",
+ "examiner_assignments": "id INTEGER PRIMARY KEY, attempt_id INTEGER, examiner_id INTEGER, status TEXT DEFAULT 'Assigned', created TEXT, UNIQUE(attempt_id,examiner_id)",
+ "automation_jobs": "id INTEGER PRIMARY KEY, name TEXT UNIQUE, description TEXT, interval_min INTEGER DEFAULT 1440, enabled INTEGER DEFAULT 1, last_run REAL, last_status TEXT, last_detail TEXT",
+ "automation_logs": "id INTEGER PRIMARY KEY, job TEXT, action TEXT, detail TEXT, created TEXT",
+ "outbox": "id INTEGER PRIMARY KEY, channel TEXT, recipient TEXT, subject TEXT, body TEXT, status TEXT DEFAULT 'Queued', attempts INTEGER DEFAULT 0, created TEXT, sent_at TEXT",
+ "automation_rules": "id INTEGER PRIMARY KEY, trigger_name TEXT, action TEXT, enabled INTEGER DEFAULT 1, created TEXT",
+ "ai_chats": "id INTEGER PRIMARY KEY, user_id INTEGER, question TEXT, answer TEXT, intent TEXT, created TEXT",
+ "month_packs": "id INTEGER PRIMARY KEY, month TEXT UNIQUE, data TEXT, created TEXT, created_by TEXT",
  "employee_transfers": "id INTEGER PRIMARY KEY, employee_id INTEGER, from_company TEXT, from_department TEXT, from_designation TEXT, to_company TEXT, to_department TEXT, to_designation TEXT, effective_date TEXT, reason TEXT, approver TEXT, created TEXT",
 }
 # columns added after v0.1.0 — migrated in place for existing databases
 EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": "TEXT", "department": "TEXT",
                           "username": "TEXT", "must_change_password": "INTEGER DEFAULT 0", "master_cv": "TEXT DEFAULT '{}'",
-                          "mobile": "TEXT"},
+                          "mobile": "TEXT", "deleted_at": "TEXT"},
                  "attempts": {"remarks": "TEXT", "application_id": "INTEGER",
                               "state": "TEXT DEFAULT 'live'", "leave_count": "INTEGER DEFAULT 0",
                               "auto_reason": "TEXT"},
                  "exams": {"starts_at": "TEXT", "venue": "TEXT", "hall_pin": "TEXT",
                            "revised": "INTEGER DEFAULT 0", "company": "TEXT",
-                           "selection_only": "INTEGER DEFAULT 1", "pass_marks": "REAL"},
+                           "selection_only": "INTEGER DEFAULT 1", "pass_marks": "REAL", "results_published": "INTEGER DEFAULT 0", "deleted_at": "TEXT"},
                  "onboardings": {"offer_decision": "TEXT", "offer_decided_at": "TEXT"},
-                 "applications": {"cv_snapshot": "TEXT", "cv_locked": "INTEGER DEFAULT 1"},
+                 "applications": {"cv_snapshot": "TEXT", "cv_locked": "INTEGER DEFAULT 1", "deleted_at": "TEXT"},
                  "checkins": {"roll_id": "TEXT", "full_name": "TEXT", "email": "TEXT",
                               "declaration": "INTEGER DEFAULT 0", "hall_pin_verified": "INTEGER DEFAULT 0",
                               "state": "TEXT DEFAULT 'waiting'"},
-                 "companies": {"category": "TEXT"}}
+                 "companies": {"category": "TEXT", "deleted_at": "TEXT"},
+                 "automation_rules": {"deleted_at": "TEXT"},
+                 "hr_records": {"deleted_at": "TEXT"},
+                 "examiners": {"deleted_at": "TEXT"},
+                 "panelists": {"deleted_at": "TEXT"},
+                 "departments": {"deleted_at": "TEXT"},
+                 "jobs": {"deleted_at": "TEXT"},
+                 "employees": {"user_id":"INTEGER","status":"TEXT DEFAULT 'Active'","phone":"TEXT","bank":"TEXT","emergency":"TEXT","deductions":"REAL DEFAULT 0","shift_id":"INTEGER","weekly_off":"TEXT DEFAULT 'Friday'","dob":"TEXT","probation_end":"TEXT","contract_end":"TEXT","deleted_at":"TEXT"},
+                 "attendance": {"status":"TEXT DEFAULT 'Present'","source":"TEXT DEFAULT 'manual'","late_min":"INTEGER DEFAULT 0","overtime_min":"INTEGER DEFAULT 0","early_leave_min":"INTEGER DEFAULT 0","flags":"TEXT","lat":"REAL","lng":"REAL","geofence_ok":"INTEGER"},
+                 "notices": {"target_company":"TEXT","target_department":"TEXT","deleted_at":"TEXT"}}
+
+DEFAULT_SETTINGS = {"shift_start":"09:00","shift_end":"18:00","grace_min":"15","weekly_off":"Friday",
+ "exam_pass_percent":"40","selection_only":"1","office_lat":"23.8103","office_lng":"90.4125",
+ "geofence_radius_m":"200","qr_secret":"tn-qr-demo-secret-change-me","absent_cutoff":"11:00",
+ "auto_checkout_buffer_min":"60","leave_accrual_per_month":"1"}
+AUTOMATION_JOBS = [
+ ("auto-absent","Mark absent for no check-in after cutoff",1440),
+ ("auto-checkout","Auto checkout at shift end + buffer (flagged)",60),
+ ("leave-accrual","Monthly leave balance accrual",43200),
+ ("document-expiry-alerts","Document expiry alerts at 30/7/1 days",1440),
+ ("birthday-anniversary","Birthday & work-anniversary notices",1440),
+ ("exam-window-monitor","Exam window auto-open/close + result publish reminder",60),
+ ("admit-card-auto-issue","Admit card auto-issue on shortlist",60),
+ ("onboarding-token-auto-issue","Onboarding token auto-issue on offer accept",60),
+ ("payroll-reminder","Payroll reminder + auto payslip generation on run",1440),
+ ("late-summary","Attendance late summary to dept heads",1440),
+ ("probation-alerts","Probation-end alerts",1440),
+ ("contract-expiry-alerts","Contract expiry alerts",1440),
+ ("month-end-pack","Generate month-end report pack on month close",1440),
+]
+def get_setting(c,k,default=None):
+    r=c.execute("SELECT v FROM settings WHERE k=?",(k,)).fetchone()
+    return r[0] if r else DEFAULT_SETTINGS.get(k,default)
+def ensure_defaults(c):
+    for k,v in DEFAULT_SETTINGS.items():
+        c.execute("INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)",(k,v))
+    if c.execute("SELECT COUNT(*) FROM shifts").fetchone()[0]==0:
+        c.execute("INSERT INTO shifts(name,start,end,grace_min,weekly_off) VALUES('General','09:00','18:00',15,'Friday')")
+    for n,d,i in AUTOMATION_JOBS:
+        c.execute("INSERT OR IGNORE INTO automation_jobs(name,description,interval_min) VALUES(?,?,?)",(n,d,i))
+    for trig,act in [("application.shortlisted","issue_admit_card"),("offer.accepted","issue_onboarding_token"),
+                     ("payroll.run_generated","generate_payslips"),("attendance.late","notify_dept_head")]:
+        if not c.execute("SELECT 1 FROM automation_rules WHERE trigger_name=? AND action=?",(trig,act)).fetchone():
+            c.execute("INSERT INTO automation_rules(trigger_name,action,created) VALUES(?,?,?)",(trig,act,datetime.now().isoformat(timespec="seconds")))
+    c.commit()
+def queue_outbox(c,channel,recipient,subject,body):
+    cur=c.execute("INSERT INTO outbox(channel,recipient,subject,body,created) VALUES(?,?,?,?,?)",
+                  (channel,recipient,subject,body,datetime.now().isoformat(timespec="seconds")))
+    return cur.lastrowid
+def auto_log(c,job,action,detail=""):
+    c.execute("INSERT INTO automation_logs(job,action,detail,created) VALUES(?,?,?,?)",
+              (job,action,detail,datetime.now().isoformat(timespec="seconds")))
+def rule_enabled(c,trigger,action):
+    r=c.execute("SELECT enabled FROM automation_rules WHERE trigger_name=? AND action=?",(trigger,action)).fetchone()
+    return bool(r and r[0])
 
 def init_db(seed: bool = True):
     c = db()
@@ -410,7 +646,7 @@ def init_db(seed: bool = True):
         for col, decl in cols.items():
             if col not in have:
                 c.execute(f"ALTER TABLE {t} ADD COLUMN {col} {decl}")
-    c.commit()
+    c.commit(); ensure_defaults(c)
     if seed and c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         seed_data(c)
     c.close()
@@ -507,11 +743,27 @@ def seed_data(c):
         c.execute("INSERT INTO viva_sessions(application_id,panelist_id,at,venue) VALUES(?,?,?,?)",
                   (app_row[0], panel[0], (datetime.now() + timedelta(days=5)).isoformat(timespec="minutes"),
                    "True North Digital Office, Dhaka"))
+
+    for n,e,pw,r,dept in [("Finance (Demo)","finance@truenorthdigital.tech","Finance@123","Finance",""),
+                          ("HR Admin (Demo)","hradmin@truenorthdigital.tech","HrAdmin@123","HR Admin","Human Resources"),
+                          ("Demo Employee One","employee@truenorthdigital.tech","Employee@123","Employee","Marketing")]:
+        c.execute("INSERT OR IGNORE INTO users(name,email,pw,role,profile,username,department) VALUES(?,?,?,?,?,?,?)",
+                  (n,e,hash_password(pw),r,"{}",e.split("@")[0],dept))
+    c.execute("UPDATE users SET department='Marketing' WHERE email='head@truenorthdigital.tech'")
+    eu=c.execute("SELECT id FROM users WHERE email='employee@truenorthdigital.tech'").fetchone()
+    if eu: c.execute("UPDATE employees SET user_id=?,dob='1998-12-20',probation_end=?,contract_end=? WHERE email='emp1@example.com'",
+                     (eu[0],(date.today()+timedelta(days=20)).isoformat(),(date.today()+timedelta(days=25)).isoformat()))
+    c.execute("UPDATE employees SET dob='1995-06-15' WHERE email='emp2@example.com'")
+    for title,day in [("Weekly Holiday (Friday)","2026-12-25"),("Victory Day","2026-12-16"),("New Year","2027-01-01")]:
+        c.execute("INSERT INTO hr_records(kind,title,data,status,created) VALUES('holiday',?,?,'Open',?)",
+                  (title,json.dumps({"date":day}),now))
     c.execute("INSERT INTO audit(actor,action,detail,created) VALUES('system','seed','Demo data seeded',?)", (now,))
     c.commit()
 
 def rows(c, sql, args=()):
     return [dict(r) for r in c.execute(sql, args).fetchall()]
+def one(c, sql, args=()):
+    r=c.execute(sql,args).fetchone(); return dict(r) if r else None
 
 def audit(c, actor, action, detail=""):
     c.execute("INSERT INTO audit(actor,action,detail,created) VALUES(?,?,?,?)",
@@ -692,7 +944,7 @@ class Handler(BaseHTTPRequestHandler):
             c.close()
 
     def dispatch(self, method, path, qs, c):
-        data = self.body_json() if method in ("POST", "PUT") else {}
+        data = self.body_json() if method in ("POST", "PUT", "DELETE") else {}
         HR = ["Super Admin", "HR Admin", "HR", "Dept Head"]
         # static / health
         if path == "/" and method == "GET":
@@ -717,6 +969,8 @@ class Handler(BaseHTTPRequestHandler):
                           " OR lower(substr(email,1,instr(email,'@')-1))=?",
                           (ident, ident, ident)).fetchone()
             if not r or not verify_password(data.get("password", ""), r["pw"]):
+                if rate_limited("login-fail:" + ident, 10):
+                    return self.send_json({"error": "Too many failed login attempts, try later"}, 429)
                 return self.send_json({"error": "Invalid email/username or password"}, 401)
             if (r["status"] or "Active") != "Active":
                 return self.send_json({"error": "Account awaiting Super Admin activation"}, 403)
@@ -739,8 +993,13 @@ class Handler(BaseHTTPRequestHandler):
                 u = self.require(c, HR)
                 if not u: return
                 return self.send_json(jobs)
-            return self.send_json(filter_jobs(jobs, qs.get("q", ""), qs.get("department", ""),
-                                              qs.get("location", ""), qs.get("type", "")))
+            out = filter_jobs(jobs, qs.get("q", ""), qs.get("department", ""), qs.get("location", ""), qs.get("type", ""))
+            if qs.get("company"): out = [j for j in out if j["company"] == qs["company"]]
+            out = [j for j in out if not j["deadline"] or j["deadline"] >= date.today().isoformat()]
+            if qs.get("sort") == "deadline": out.sort(key=lambda j: j["deadline"] or "9999")
+            elif qs.get("sort") == "title": out.sort(key=lambda j: j["title"])
+            for j in out: j["share_url"] = f"/job/{j['id']}"
+            return self.send_json(out)
         m = re.match(r"^/api/jobs/(\d+)$", path)
         if m and method == "GET":
             r = c.execute("SELECT * FROM jobs WHERE id=?", (m.group(1),)).fetchone()
@@ -773,12 +1032,19 @@ class Handler(BaseHTTPRequestHandler):
             if not u: return
             job = c.execute("SELECT * FROM jobs WHERE id=? AND status='Published'", (data.get("job_id"),)).fetchone()
             if not job: return self.send_json({"error": "Job not open"}, 404)
+            if job["deadline"] and job["deadline"] < date.today().isoformat():
+                c.execute("UPDATE jobs SET status='Closed' WHERE id=?", (job["id"],)); c.commit()
+                return self.send_json({"error": "Circular expired and auto-closed; applications no longer accepted"}, 410)
             if c.execute("SELECT id FROM applications WHERE job_id=? AND user_id=?", (job["id"], u["id"])).fetchone():
                 return self.send_json({"error": "Already applied to this job"}, 409)
             seq = c.execute("SELECT COUNT(*) FROM applications").fetchone()[0] + 1
             app_id = make_application_id(seq)
             master = json.loads(u.get("master_cv") or "{}")
             snapshot = {**master, **(data.get("cv") or {})}  # submitted post CV snapshot — permanently locked
+            existing = rows(c, "SELECT a.cv,u.email FROM applications a JOIN users u ON u.id=a.user_id WHERE a.job_id=?", (job["id"],))
+            dup = duplicate_application(existing, u["email"], snapshot.get("phone",""), snapshot.get("nid",""))
+            if dup["duplicate"] and not data.get("confirm_duplicate"):
+                return self.send_json({"error": "Possible duplicate application detected", **dup}, 409)
             c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,cv_snapshot,cv_locked,created)"
                       " VALUES(?,?,?,'Applied',?,?,1,?)",
                       (app_id, job["id"], u["id"], json.dumps(snapshot), json.dumps(snapshot),
@@ -1629,7 +1895,1055 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("UPDATE users SET status='Rejected' WHERE id=?", (target["id"],))
             audit(c, u["email"], "staff." + m.group(2), target["email"]); c.commit()
             return self.send_json({"ok": True, "status": "Active" if m.group(2) == "approve" else "Rejected"})
+        if self.staff_dispatch(method, path, qs, c, data): return
         return self.send_json({"error": "Not found: " + path}, 404)
+
+    # ---------- v0.4 staff workspace ----------
+    def staff_guard(self, c, module):
+        u = self.current_user(c)
+        if not u: self.send_json({"error": "Login required"}, 401); return None
+        if not can_access(u["role"], module):
+            self.send_json({"error": f"Forbidden: {u['role']} cannot access {module}"}, 403); return None
+        return u
+    def my_employee(self, c, u):
+        r = c.execute("SELECT * FROM employees WHERE user_id=? OR lower(email)=?", (u["id"], u["email"].lower())).fetchone()
+        return dict(r) if r else None
+    def shift_for(self, c, emp):
+        if emp and emp.get("shift_id"):
+            r = c.execute("SELECT * FROM shifts WHERE id=?", (emp["shift_id"],)).fetchone()
+            if r: return dict(r)
+        r = c.execute("SELECT * FROM shifts ORDER BY id LIMIT 1").fetchone()
+        return dict(r) if r else {"start": get_setting(c,"shift_start"), "end": get_setting(c,"shift_end"),
+                                   "grace_min": int(get_setting(c,"grace_min",15)), "weekly_off": get_setting(c,"weekly_off")}
+    def record_attendance(self, c, emp, day, action, when=None, source="manual", lat=None, lng=None, geo=None):
+        shift = self.shift_for(c, emp)
+        now_t = when or datetime.now().strftime("%H:%M:%S")
+        r = c.execute("SELECT * FROM attendance WHERE employee_id=? AND day=?", (emp["id"], day)).fetchone()
+        if action == "out":
+            if not r:
+                c.execute("INSERT INTO attendance(employee_id,day,check_out,status,source) VALUES(?,?,?,'Present',?)",
+                          (emp["id"], day, now_t, source))
+            else:
+                c.execute("UPDATE attendance SET check_out=?,source=? WHERE id=?", (now_t, source, r["id"]))
+        else:
+            if not r:
+                c.execute("INSERT INTO attendance(employee_id,day,check_in,status,source,lat,lng,geofence_ok) VALUES(?,?,?,'Present',?,?,?,?)",
+                          (emp["id"], day, now_t, source, lat, lng, (1 if geo and geo["ok"] else 0 if geo else None)))
+        r = dict(c.execute("SELECT * FROM attendance WHERE employee_id=? AND day=?", (emp["id"], day)).fetchone())
+        f = attendance_flags(r.get("check_in"), r.get("check_out"), shift["start"], shift["end"], int(shift["grace_min"]))
+        flags = ",".join([k for k,v in [("late",f["is_late"]),("early-leave",f["early_leave_min"]>0 and bool(r.get("check_out"))),
+                                        ("overtime",f["overtime_min"]>0)] if v])
+        c.execute("UPDATE attendance SET late_min=?,overtime_min=?,early_leave_min=?,flags=? WHERE id=?",
+                  (f["late_min"], f["overtime_min"], f["early_leave_min"], flags, r["id"]))
+        return {**r, **f, "flags": flags}
+    def month_pack_data(self, c, month):
+        like = month + "%"
+        def one(sql, a=(like,)):
+            r = c.execute(sql, a).fetchone(); return r[0] if r and r[0] is not None else 0
+        headcount = c.execute("SELECT COUNT(*) FROM employees WHERE COALESCE(status,'Active')='Active'").fetchone()[0]
+        joined = one("SELECT COUNT(*) FROM employees WHERE joined LIKE ?")
+        exited = c.execute("SELECT COUNT(*) FROM employees WHERE status='Exited'").fetchone()[0]
+        present = one("SELECT COUNT(*) FROM attendance WHERE day LIKE ? AND check_in IS NOT NULL")
+        absent = one("SELECT COUNT(*) FROM attendance WHERE day LIKE ? AND status='Absent'")
+        late = one("SELECT COUNT(*) FROM attendance WHERE day LIKE ? AND late_min>0")
+        workdays = max(1, present + absent)
+        leave_taken = one("SELECT COALESCE(SUM(days),0) FROM leaves WHERE status='Approved' AND start LIKE ?")
+        run = c.execute("SELECT * FROM payroll_runs WHERE month=?", (month,)).fetchone()
+        pay_total = paid = unpaid = 0
+        if run:
+            pay_total = run["total"]
+            paid = c.execute("SELECT COALESCE(SUM(net),0) FROM payroll_items WHERE run_id=? AND status='Paid'", (run["id"],)).fetchone()[0]
+            unpaid = c.execute("SELECT COALESCE(SUM(net),0) FROM payroll_items WHERE run_id=? AND status!='Paid'", (run["id"],)).fetchone()[0]
+        funnel = {r["status"]: r["n"] for r in rows(c, "SELECT status,COUNT(*) n FROM applications GROUP BY status")}
+        exams = one("SELECT COUNT(*) FROM attempts WHERE submitted LIKE ?")
+        viva = c.execute("SELECT COUNT(*) FROM viva_sessions WHERE score IS NOT NULL").fetchone()[0]
+        expenses = c.execute("SELECT COALESCE(SUM(CAST(json_extract(data,'$.amount') AS REAL)),0) FROM hr_records WHERE kind='expense' AND status IN ('Approved','Reimbursed')").fetchone()[0]
+        loans = c.execute("SELECT COALESCE(SUM(CAST(json_extract(data,'$.amount') AS REAL)),0) FROM hr_records WHERE kind='loan' AND status='Approved'").fetchone()[0]
+        nxt = (date.fromisoformat(month+"-01") + timedelta(days=32)).replace(day=1)
+        expiries = []
+        for r in rows(c, "SELECT * FROM hr_records WHERE kind='document'"):
+            d = json.loads(r["data"] or "{}")
+            if d.get("expiry") and month <= d["expiry"][:7] <= nxt.isoformat()[:7]:
+                expiries.append({"title": r["title"], "expiry": d["expiry"], "employee_id": r["employee_id"]})
+        auto = one("SELECT COUNT(*) FROM automation_logs WHERE created LIKE ?")
+        return {"month": month, "headcount": headcount, "joined": joined, "exited": exited,
+                "attendance_present": present, "attendance_absent": absent, "late_total": late,
+                "attendance_percent": round(100*present/workdays, 1), "leave_taken_days": leave_taken,
+                "payroll_total": pay_total, "payroll_paid": paid, "payroll_unpaid": unpaid,
+                "recruitment_funnel": funnel, "hires": funnel.get("Hired", 0),
+                "exam_attempts": exams, "viva_scored": viva, "expenses_approved": expenses,
+                "loans_approved": loans, "document_expiries": expiries, "automation_actions": auto}
+    def run_automation_job(self, c, name, actor="automation"):
+        today = date.today(); now = datetime.now(); detail = []
+        def log(action, d=""):
+            auto_log(c, name, action, d); detail.append(f"{action}: {d}")
+        if name == "auto-absent":
+            cutoff = get_setting(c, "absent_cutoff", "11:00")
+            if now.strftime("%H:%M") >= cutoff or True:
+                for e in rows(c, "SELECT * FROM employees WHERE COALESCE(status,'Active')='Active'"):
+                    if is_weekly_off(today.isoformat(), e.get("weekly_off") or get_setting(c,"weekly_off")): continue
+                    if c.execute("SELECT 1 FROM leaves WHERE employee_id=? AND status='Approved' AND start<=? AND end>=?",
+                                 (e["id"], today.isoformat(), today.isoformat())).fetchone(): continue
+                    if not c.execute("SELECT 1 FROM attendance WHERE employee_id=? AND day=?", (e["id"], today.isoformat())).fetchone():
+                        c.execute("INSERT INTO attendance(employee_id,day,status,source,flags) VALUES(?,?,'Absent','auto','auto-absent')",
+                                  (e["id"], today.isoformat())); log("absent-marked", e["name"])
+        elif name == "auto-checkout":
+            buf = int(get_setting(c, "auto_checkout_buffer_min", 60))
+            for a in rows(c, "SELECT a.*,e.name FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day=? AND a.check_in IS NOT NULL AND a.check_out IS NULL", (today.isoformat(),)):
+                shift = self.shift_for(c, {"shift_id": None})
+                out_t = f"{(_mins(shift['end'])+buf)//60:02d}:{(_mins(shift['end'])+buf)%60:02d}:00"
+                c.execute("UPDATE attendance SET check_out=?,flags=COALESCE(flags,'')||',auto-checkout',source='auto' WHERE id=?", (out_t, a["id"]))
+                log("auto-checkout", a["name"])
+        elif name == "leave-accrual":
+            cur = int(get_setting(c, "leave_accrual_extra", 0)) + int(get_setting(c, "leave_accrual_per_month", 1))
+            c.execute("INSERT INTO settings(k,v) VALUES('leave_accrual_extra',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(cur),))
+            log("accrued", f"+{get_setting(c,'leave_accrual_per_month')} day(s), extra={cur}")
+        elif name == "document-expiry-alerts":
+            for r in rows(c, "SELECT * FROM hr_records WHERE kind='document'"):
+                d = json.loads(r["data"] or "{}")
+                if d.get("expiry"):
+                    days = (date.fromisoformat(d["expiry"]) - today).days
+                    lvl = expiry_alert_level(days)
+                    if lvl and days >= 0:
+                        queue_outbox(c, "email", "hr@truenorthdigital.tech", f"Document expiry in {days} day(s)",
+                                     f"{r['title']} expires {d['expiry']}"); log("expiry-alert", f"{r['title']} {days}d")
+        elif name == "birthday-anniversary":
+            for e in rows(c, "SELECT * FROM employees WHERE COALESCE(status,'Active')='Active'"):
+                if e.get("dob") and e["dob"][5:] == today.isoformat()[5:]:
+                    c.execute("INSERT INTO notices(title,body,audience,created) VALUES(?,?,?,?)",
+                              (f"Happy Birthday {e['name']}!", "Warm wishes from True North Central HR.", "All", now.isoformat(timespec="seconds")))
+                    log("birthday", e["name"])
+                if e.get("joined") and e["joined"][5:] == today.isoformat()[5:] and e["joined"][:4] != str(today.year):
+                    log("anniversary", e["name"])
+                    queue_outbox(c, "email", e["email"], "Work anniversary", f"Congratulations {e['name']}!")
+        elif name == "exam-window-monitor":
+            for e in rows(c, "SELECT * FROM exams WHERE status='Published'"):
+                st = exam_window_state(e.get("starts_at"), e["duration_min"] or 60)
+                log("exam-state", f"{e['title']}: {st}")
+                if st == "closed" and not e.get("results_published"):
+                    queue_outbox(c, "email", "hr@truenorthdigital.tech", "Publish exam results", e["title"])
+        elif name == "admit-card-auto-issue":
+            if rule_enabled(c, "application.shortlisted", "issue_admit_card"):
+                for a in rows(c, "SELECT * FROM applications WHERE status IN ('Shortlisted','Exam') AND roll IS NULL"):
+                    c.execute("UPDATE applications SET roll=? WHERE id=?", (make_roll(a["id"]), a["id"])); log("admit-issued", a["app_id"])
+        elif name == "onboarding-token-auto-issue":
+            if rule_enabled(c, "offer.accepted", "issue_onboarding_token"):
+                for o in rows(c, "SELECT * FROM onboardings WHERE offer_decision='Accepted'"):
+                    log("onboarding-ready", f"application {o['application_id']} token {o['token']}")
+        elif name == "payroll-reminder":
+            month = today.strftime("%Y-%m")
+            if not c.execute("SELECT 1 FROM payroll_runs WHERE month=?", (month,)).fetchone():
+                queue_outbox(c, "email", "finance@truenorthdigital.tech", "Payroll reminder", f"Generate {month} payroll run")
+                log("payroll-reminder", month)
+            else: log("payroll-ok", month)
+        elif name == "late-summary":
+            lates = rows(c, "SELECT e.name,e.department,a.late_min FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day=? AND a.late_min>0", (today.isoformat(),))
+            for l in lates: log("late", f"{l['name']} ({l['department']}) {l['late_min']}m")
+            if lates: queue_outbox(c, "email", "head@truenorthdigital.tech", "Late summary", json.dumps(lates))
+        elif name in ("probation-alerts", "contract-expiry-alerts"):
+            col = "probation_end" if name == "probation-alerts" else "contract_end"
+            for e in rows(c, f"SELECT * FROM employees WHERE {col} IS NOT NULL"):
+                days = (date.fromisoformat(e[col]) - today).days
+                if 0 <= days <= 30:
+                    queue_outbox(c, "email", "hr@truenorthdigital.tech", f"{col} in {days} day(s)", e["name"]); log(col, f"{e['name']} {days}d")
+        elif name == "month-end-pack":
+            month = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m") if today.day <= 3 else today.strftime("%Y-%m")
+            data = self.month_pack_data(c, month)
+            c.execute("INSERT INTO month_packs(month,data,created,created_by) VALUES(?,?,?,?) ON CONFLICT(month) DO UPDATE SET data=excluded.data,created=excluded.created",
+                      (month, json.dumps(data), now.isoformat(timespec="seconds"), actor))
+            log("pack-generated", month)
+        else:
+            return None
+        c.execute("UPDATE automation_jobs SET last_run=?,last_status='ok',last_detail=? WHERE name=?",
+                  (time.time(), "; ".join(detail)[:500], name))
+        audit(c, actor, "automation." + name, "; ".join(detail)[:300]); c.commit()
+        return {"job": name, "actions": detail}
+    # ----- Admin AI Assistant -----
+    def ai_answer(self, c, u, q):
+        ql = (q or "").lower(); today = date.today().isoformat(); month = today[:7]
+        pack = self.month_pack_data(c, month)
+        def has(*words): return any(w in ql for w in words)
+        # actions first (confirmation handled by caller flag)
+        action = None
+        if has("approve leave","leave approve","chuti approve","ছুটি অনুমোদন"):
+            lv = c.execute("SELECT l.id,e.name FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.status='Pending' ORDER BY l.id LIMIT 1").fetchone()
+            action = {"type":"approve_leave","leave_id":lv["id"] if lv else None,
+                      "label":f"Approve leave #{lv['id']} ({lv['name']})" if lv else "No pending leave"}
+        elif has("publish notice","notice dao","notice publish","নোটিশ"):
+            action = {"type":"publish_notice","label":"Publish notice from chat text","text":q}
+        elif has("month pack","month-end","mas sesh","মাস শেষ"):
+            action = {"type":"generate_month_pack","label":f"Generate month-end pack {month}","month":month}
+        elif has("run automation","automation chalao","job run"):
+            job = next((j["name"] for j in rows(c,"SELECT name FROM automation_jobs") if j["name"] in ql), "auto-absent")
+            action = {"type":"run_job","label":f"Run automation job {job}","job":job}
+        elif has("shortlist"):
+            a = c.execute("SELECT id,app_id FROM applications WHERE status='Applied' ORDER BY id LIMIT 1").fetchone()
+            action = {"type":"shortlist","application_id":a["id"] if a else None,
+                      "label":f"Shortlist {a['app_id']}" if a else "No Applied candidate"}
+        if action:
+            return {"intent":"action","answer":f"I can do this: {action['label']}. Confirm to execute (audit-logged).",
+                    "action":action,"needs_confirmation":True}
+        if has("headcount","employee koy","koyjon","কর্মী","staff count"):
+            return {"intent":"headcount","answer":f"Headcount: {pack['headcount']} active employees ({pack['joined']} joined this month, {pack['exited']} exited)."}
+        if has("late","deri","দেরি"):
+            lates = rows(c,"SELECT e.name,a.late_min FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day=? AND a.late_min>0",(today,))
+            return {"intent":"late","answer":("Late today: "+", ".join(f"{x['name']} ({x['late_min']}m)" for x in lates)) if lates else "Nobody is late today."}
+        if has("absent","onuposthit","অনুপস্থিত"):
+            ab = rows(c,"SELECT e.name FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day=? AND a.status='Absent'",(today,))
+            return {"intent":"absent","answer":("Absent today: "+", ".join(x["name"] for x in ab)) if ab else "No absences marked today."}
+        if has("attendance","uposthiti","উপস্থিতি","present"):
+            return {"intent":"attendance","answer":f"Attendance {month}: {pack['attendance_percent']}% · present records {pack['attendance_present']} · absent {pack['attendance_absent']} · late {pack['late_total']}."}
+        if has("leave","chuti","ছুটি"):
+            pend = rows(c,"SELECT l.id,e.name,l.kind,l.start,l.end FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.status='Pending'")
+            return {"intent":"leave","answer":f"{len(pend)} leave request(s) pending"+(": "+", ".join(f"#{x['id']} {x['name']} {x['kind']} {x['start']}→{x['end']}" for x in pend) if pend else ".")+f" Leave taken this month: {pack['leave_taken_days']} day(s)."}
+        if has("payroll","salary","beton","বেতন"):
+            return {"intent":"payroll","answer":f"Payroll {month}: total BDT {pack['payroll_total']:,.0f} · paid BDT {pack['payroll_paid']:,.0f} · unpaid BDT {pack['payroll_unpaid']:,.0f}."}
+        if has("funnel","recruitment","candidate","hiring"):
+            return {"intent":"funnel","answer":"Recruitment funnel: "+", ".join(f"{k} {v}" for k,v in pack["recruitment_funnel"].items())+f". Hires: {pack['hires']}."}
+        if has("top candidate","best candidate","match"):
+            apps = rows(c,"SELECT a.*,j.title job_title,j.requirements,u.name candidate,u.email FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id")
+            scored = []
+            for a in apps:
+                cv = json.loads(a["cv"] or "{}")
+                scored.append((match_score(cv,{"title":a["job_title"],"requirements":a["requirements"]})["score"],
+                               profile_strength({**cv,"email":a["email"]})["score"], a["candidate"], a["app_id"]))
+            scored.sort(reverse=True)
+            return {"intent":"top_candidates","answer":"Top candidates: "+", ".join(f"{n} ({aid}) match {m} profile {p}" for m,p,n,aid in scored[:5])}
+        if has("exam","result","viva"):
+            return {"intent":"exam","answer":f"Exam attempts this month: {pack['exam_attempts']} · viva scored: {pack['viva_scored']}."}
+        if has("expir","document","nid","passport"):
+            ex = pack["document_expiries"]
+            return {"intent":"expiries","answer":("Document expiries soon: "+", ".join(f"{x['title']} {x['expiry']}" for x in ex)) if ex else "No document expiries this/next month."}
+        if has("expense","loan","khoroch"):
+            return {"intent":"finance","answer":f"Approved expenses: BDT {pack['expenses_approved']:,.0f} · approved loans: BDT {pack['loans_approved']:,.0f}."}
+        if has("automation","job log"):
+            logs = rows(c,"SELECT * FROM automation_logs ORDER BY id DESC LIMIT 5")
+            return {"intent":"automation","answer":f"Automation actions this month: {pack['automation_actions']}. Latest: "+", ".join(f"{l['job']}/{l['action']}" for l in logs)}
+        if has("insight","analysis","report","bishleshon","বিশ্লেষণ","anomaly","risk"):
+            return {"intent":"insights","answer":self.ai_insights(c)["summary"],"insights":self.ai_insights(c)}
+        return {"intent":"help","answer":"Ask me about headcount, attendance, late/absent list, pending leave, payroll, recruitment funnel, top candidates, exam results, document expiries, expenses/loans, automation — or ask me to approve leave, publish a notice, generate the month pack, run a job, or shortlist a candidate (I will ask for confirmation)."}
+    def ai_insights(self, c):
+        month = date.today().strftime("%Y-%m"); pack = self.month_pack_data(c, month)
+        anomalies = []
+        if pack["attendance_absent"] >= 3: anomalies.append(f"Absent spike: {pack['attendance_absent']} absences this month")
+        if pack["late_total"] >= 5: anomalies.append(f"Late trend: {pack['late_total']} late arrivals this month")
+        funnel = pack["recruitment_funnel"]
+        bottleneck = max(funnel, key=funnel.get) if funnel else None
+        if bottleneck and funnel[bottleneck] >= 3: anomalies.append(f"Hiring bottleneck at {bottleneck} stage ({funnel[bottleneck]} candidates)")
+        exited = pack["exited"]
+        if exited: anomalies.append(f"Attrition signal: {exited} exited employee(s) on record")
+        recs = []
+        if pack["payroll_unpaid"] > 0: recs.append("Payroll has unpaid items — Finance should clear them before month end.")
+        if pack["document_expiries"]: recs.append("Renew expiring documents listed in the month pack.")
+        if not anomalies: recs.append("No anomalies detected; keep weekly automation reviews on.")
+        summary = (f"Monthly insights {month}: headcount {pack['headcount']}, attendance {pack['attendance_percent']}%, "
+                   f"late {pack['late_total']}, absent {pack['attendance_absent']}, hires {pack['hires']}. "
+                   + ("Anomalies: "+"; ".join(anomalies)+". " if anomalies else "No anomalies. ")
+                   + "Recommendations: "+"; ".join(recs))
+        return {"month":month,"anomalies":anomalies,"recommendations":recs,"summary":summary,"pack":pack}
+    def ai_execute(self, c, u, action):
+        t = action.get("type"); result = {}
+        if t == "approve_leave" and action.get("leave_id"):
+            c.execute("UPDATE leaves SET status='Approved' WHERE id=?", (action["leave_id"],)); result = {"approved_leave": action["leave_id"]}
+        elif t == "publish_notice":
+            text = action.get("text","Notice from Admin AI")
+            cur = c.execute("INSERT INTO notices(title,body,audience,created) VALUES(?,?,?,?)",
+                            ("Announcement", text, "All", datetime.now().isoformat(timespec="seconds")))
+            result = {"notice_id": cur.lastrowid}
+        elif t == "generate_month_pack":
+            month = action.get("month", date.today().strftime("%Y-%m")); pack = self.month_pack_data(c, month)
+            c.execute("INSERT INTO month_packs(month,data,created,created_by) VALUES(?,?,?,?) ON CONFLICT(month) DO UPDATE SET data=excluded.data",
+                      (month, json.dumps(pack), datetime.now().isoformat(timespec="seconds"), u["email"]))
+            result = {"month": month}
+        elif t == "run_job":
+            result = self.run_automation_job(c, action.get("job","auto-absent"), u["email"]) or {}
+        elif t == "shortlist" and action.get("application_id"):
+            c.execute("UPDATE applications SET status='Shortlisted' WHERE id=?", (action["application_id"],))
+            result = {"shortlisted": action["application_id"]}
+        else:
+            return None
+        audit(c, u["email"], "ai.action." + str(t), json.dumps(result)[:200]); c.commit()
+        return result
+    def staff_dispatch(self, method, path, qs, c, data):
+        # returns True if handled
+        today = date.today().isoformat()
+        def J(obj, code=200): self.send_json(obj, code); return True
+        # public improvement endpoints
+        if path == "/manifest.webmanifest":
+            return J({"name": "True North Central HR", "short_name": "TN HR", "start_url": "/",
+                      "display": "standalone", "background_color": "#0a1f44", "theme_color": "#0a1f44",
+                      "icons": []})
+        if path in ("/faq", "/privacy", "/terms", "/notices-page", "/status"):
+            pages = {"faq": ("Frequently Asked Questions", "<p>How do I apply? Open Careers, choose a circular, complete the CV form and submit. Track status in Guest Dashboard with your Application Code + mobile.</p><p>How does the exam work? Check in with your Hall PIN in the waiting room; paper unlocks at start time.</p>"),
+                     "privacy": ("Privacy Policy", "<p>We collect application and employee data only for recruitment and HR administration. Submitted CV snapshots are locked. Sandbox demo data is fictional.</p>"),
+                     "terms": ("Terms of Use", "<p>Use this portal honestly; one exam attempt per candidate; false information may cancel candidature.</p>"),
+                     "notices-page": ("Notices", "".join(f"<p><b>{n['title']}</b> — {n['body']}</p>" for n in rows(c,"SELECT * FROM notices ORDER BY id DESC LIMIT 20"))),
+                     "status": ("System Status", f"<p>✅ Operational · Database OK · {c.execute('SELECT COUNT(*) FROM users').fetchone()[0]} accounts · Automation jobs: {c.execute('SELECT COUNT(*) FROM automation_jobs WHERE enabled=1').fetchone()[0]} enabled</p>")}
+            t, b = pages[path[1:]]
+            self.send_text(print_doc(t, "TN-" + path[1:].upper(), b)); return True
+        m = re.match(r"^/job/(\d+)$", path)
+        if m:
+            j = c.execute("SELECT * FROM jobs WHERE id=?", (m.group(1),)).fetchone()
+            if not j: return J({"error": "Job not found"}, 404)
+            j = dict(j)
+            self.send_text(print_doc(j["title"], f"JOB-{j['id']:04d}",
+                f"<p><b>{j['company']}</b> · {j['department']} · {j['location']} · {j['type']}</p>"
+                f"<p>Vacancy: {j['vacancy']} · Deadline: {j['deadline']}</p><p>{j['description']}</p>"
+                f"<p><b>Requirements:</b> {j['requirements']}</p><p>Shareable link: /job/{j['id']} — apply from the Careers portal.</p>"))
+            return True
+        if path == "/api/cron/run-due" and method == "POST":
+            secret = os.environ.get("TNHR_CRON_SECRET", "")
+            if not secret or self.headers.get("X-Cron-Secret") != secret:
+                return J({"error": "Cron secret required (TNHR_CRON_SECRET env + X-Cron-Secret header)"}, 403)
+            out = []
+            for j in rows(c, "SELECT * FROM automation_jobs WHERE enabled=1"):
+                if job_due(j["last_run"], j["interval_min"], time.time(), bool(j["enabled"])):
+                    out.append(self.run_automation_job(c, j["name"], "cron"))
+            return J({"ran": out})
+        if not path.startswith("/api/staff/"):
+            return False
+        # module from path
+        seg = path.split("/")[3] if len(path.split("/")) > 3 else ""
+        module_map = {"dashboard":"dashboard","employees":"employees","attendance":"attendance","leaves":"leave",
+                      "payroll":"payroll","pipeline":"pipeline","exams":"exams","viva":"viva","examiners":"viva",
+                      "onboarding":"onboarding","notices":"notices","reports":"reports","settings":"settings",
+                      "users":"settings","audit":"settings","me":"self","hrms":"hrms","automation":"automation",
+                      "month-pack":"reports","approvals":"dashboard","search":"dashboard","backup":"settings",
+                      "api-keys":"settings","webhooks":"settings","sessions":"self","totp":"self","merit":"pipeline",
+                      "examiner-payments":"payroll","crm":"pipeline","ai":"dashboard","crud":"employees","trash":"employees","jobs":"pipeline","applicants":"pipeline"}
+        module = module_map.get(seg, "dashboard")
+        # employee self-service attendance QR/corrections allowed for Employee
+        if seg == "attendance" and any(x in path for x in ("qr-scan","corrections")) and method == "POST":
+            module = "self"
+        if seg == "leaves" and method == "POST": module = "self"
+        if seg == "hrms" and method == "POST": module = "self"
+        u = self.staff_guard(c, module)
+        if not u: return True
+        role, dept = u["role"], u.get("department") or ""
+        HR = role in ("Super Admin", "HR Admin", "HR")
+        # ----- dashboard -----
+        if path == "/api/staff/dashboard":
+            month = today[:7]
+            pack = self.month_pack_data(c, month)
+            recent = rows(c, "SELECT * FROM audit ORDER BY id DESC LIMIT 10")
+            by_dept = rows(c, "SELECT department,COUNT(*) n FROM employees WHERE COALESCE(status,'Active')='Active' GROUP BY department")
+            birthdays = [e["name"] for e in rows(c,"SELECT * FROM employees") if e.get("dob") and e["dob"][5:]==today[5:]]
+            return J({"role": role, "month_end_summary": pack, "present_today":
+                      c.execute("SELECT COUNT(*) FROM attendance WHERE day=? AND check_in IS NOT NULL",(today,)).fetchone()[0],
+                      "pending_leave": c.execute("SELECT COUNT(*) FROM leaves WHERE status='Pending'").fetchone()[0],
+                      "open_circulars": c.execute("SELECT COUNT(*) FROM jobs WHERE status='Published' AND deadline>=?",(today,)).fetchone()[0],
+                      "exams_today": c.execute("SELECT COUNT(*) FROM exams WHERE starts_at LIKE ?",(today+"%",)).fetchone()[0],
+                      "recent_activity": recent, "headcount_by_department": by_dept, "birthdays_today": birthdays,
+                      "quick_actions": ["Add employee","Publish job","Run payroll","Generate month pack","Run automation"]})
+        # ----- employees -----
+        if path == "/api/staff/employees" and method == "GET":
+            q = qs.get("q","").lower(); out = []
+            for e in rows(c, "SELECT * FROM employees WHERE deleted_at IS NULL ORDER BY name"):
+                if role == "Dept Head" and e["department"] != dept: continue
+                if qs.get("company") and e["company"] != qs["company"]: continue
+                if qs.get("department") and e["department"] != qs["department"]: continue
+                if qs.get("status") and (e.get("status") or "Active") != qs["status"]: continue
+                if q and q not in (e["name"]+e["email"]+e["department"]).lower(): continue
+                out.append(e)
+            return J(out)
+        if path == "/api/staff/employees" and method == "POST":
+            if not HR: return J({"error":"HR only"},403)
+            cur = c.execute("INSERT INTO employees(name,email,department,designation,company,basic,allowances,deductions,joined,status,phone,bank,emergency,dob) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (data["name"],data.get("email",""),data.get("department",""),data.get("designation",""),
+                 data.get("company","True North Digital"),float(data.get("basic",0)),float(data.get("allowances",0)),
+                 float(data.get("deductions",0)),data.get("joined",today),data.get("status","Active"),
+                 data.get("phone",""),data.get("bank",""),data.get("emergency",""),data.get("dob")))
+            audit(c,u["email"],"employee.create",data["name"]); c.commit(); return J({"id":cur.lastrowid})
+        m = re.match(r"^/api/staff/employees/(\d+)(/id-card)?$", path)
+        if m:
+            e = c.execute("SELECT * FROM employees WHERE id=?",(m.group(1),)).fetchone()
+            if not e: return J({"error":"Not found"},404)
+            e = dict(e)
+            if role == "Employee":
+                me_emp = self.my_employee(c,u)
+                if not me_emp or me_emp["id"] != e["id"]: return J({"error":"Self only"},403)
+            if m.group(2):
+                body = f"""<div style="display:flex;gap:20px"><div class="photo">Photo</div><table>
+                <tr><th>Name</th><td>{e['name']}</td></tr><tr><th>Designation</th><td>{e['designation']}</td></tr>
+                <tr><th>Department</th><td>{e['department']}</td></tr><tr><th>Company</th><td>{e['company']}</td></tr>
+                <tr><th>Employee ID</th><td>TN-EMP-{e['id']:04d}</td></tr><tr><th>Joined</th><td>{e['joined']}</td></tr></table></div>
+                <div class="qr">QR verification</div>"""
+                self.send_text(print_doc("Employee ID Card", f"TN-EMP-{e['id']:04d}", body, e["company"])); return True
+            if method in ("PUT","POST"):
+                if not HR: return J({"error":"HR only"},403)
+                for f in ("name","email","department","designation","company","status","phone","bank","emergency","dob","probation_end","contract_end","weekly_off"):
+                    if f in data: c.execute(f"UPDATE employees SET {f}=? WHERE id=?",(data[f],e["id"]))
+                for f in ("basic","allowances","deductions"):
+                    if f in data: c.execute(f"UPDATE employees SET {f}=? WHERE id=?",(float(data[f]),e["id"]))
+                audit(c,u["email"],"employee.update",e["name"]); c.commit()
+                return J(dict(c.execute("SELECT * FROM employees WHERE id=?",(e["id"],)).fetchone()))
+            return J(e)
+        # ----- attendance / auto attendance -----
+        if path == "/api/staff/attendance" and method == "GET":
+            day = qs.get("date", today)
+            return J({"date":day,"roster":rows(c,"SELECT e.id employee_id,e.name,e.department,a.* FROM employees e LEFT JOIN attendance a ON a.employee_id=e.id AND a.day=? WHERE COALESCE(e.status,'Active')='Active' ORDER BY e.name",(day,)),
+                      "counts":{k:c.execute(q,(day,)).fetchone()[0] for k,q in {
+                        "present":"SELECT COUNT(*) FROM attendance WHERE day=? AND check_in IS NOT NULL",
+                        "late":"SELECT COUNT(*) FROM attendance WHERE day=? AND late_min>0",
+                        "absent":"SELECT COUNT(*) FROM attendance WHERE day=? AND status='Absent'"}.items()},
+                      "on_leave":c.execute("SELECT COUNT(*) FROM leaves WHERE status='Approved' AND start<=? AND end>=?",(day,day)).fetchone()[0]})
+        if path == "/api/staff/attendance/mark" and method == "POST":
+            if not HR: return J({"error":"HR only"},403)
+            e = dict(c.execute("SELECT * FROM employees WHERE id=?",(data["employee_id"],)).fetchone())
+            r = self.record_attendance(c,e,data.get("day",today),data.get("action","in"),data.get("time"),"hr-correction")
+            audit(c,u["email"],"attendance.correction",e["name"]); c.commit(); return J(r)
+        if path == "/api/staff/attendance/qr" and method == "GET":
+            if not HR: return J({"error":"HR display only"},403)
+            company = qs.get("company","True North Digital")
+            tok = qr_attendance_token(company,today,get_setting(c,"qr_secret"))
+            return J({"company":company,"date":today,"token":tok,"payload":f"TNHR-ATTEND|{company}|{today}|{tok}",
+                      "note":"Rotates daily. Display this QR/token at office; employees scan or enter it."})
+        if path == "/api/staff/attendance/qr-scan" and method == "POST":
+            if rate_limited("qr:"+u["email"],30): return J({"error":"Too many attempts"},429)
+            emp = self.my_employee(c,u)
+            if not emp and data.get("employee_id") and HR:
+                emp = dict(c.execute("SELECT * FROM employees WHERE id=?",(data["employee_id"],)).fetchone())
+            if not emp: return J({"error":"No employee record linked to your account"},400)
+            company = data.get("company", emp["company"])
+            if not verify_qr_token(data.get("token",""),company,today,get_setting(c,"qr_secret")):
+                return J({"error":"Invalid or expired QR token (rotates daily)"},403)
+            geo = geofence_check(data.get("lat"),data.get("lng"),float(get_setting(c,"office_lat")),
+                                 float(get_setting(c,"office_lng")),float(get_setting(c,"geofence_radius_m")))
+            if not geo["ok"] and not data.get("override_reason"):
+                return J({"error":"Outside office geofence","geofence":geo,
+                          "hint":"Enable location, or submit override_reason for HR approval."},403)
+            if not geo["ok"] and data.get("override_reason"):
+                cur=c.execute("INSERT INTO attendance_corrections(employee_id,day,reason,created) VALUES(?,?,?,?)",
+                              (emp["id"],today,"Geofence override: "+data["override_reason"],datetime.now().isoformat(timespec="seconds")))
+                c.commit(); return J({"status":"override-requested","correction_id":cur.lastrowid,"geofence":geo},202)
+            existing = c.execute("SELECT * FROM attendance WHERE employee_id=? AND day=?",(emp["id"],today)).fetchone()
+            action = "out" if existing and existing["check_in"] and not existing["check_out"] else "in"
+            r = self.record_attendance(c,emp,today,action,source="qr",lat=data.get("lat"),lng=data.get("lng"),geo=geo)
+            c.commit(); return J({"action":action,"attendance":r,"geofence":geo})
+        if path == "/api/staff/attendance/import" and method == "POST":
+            if not HR: return J({"error":"HR only"},403)
+            imported = skipped = 0
+            for line in (data.get("csv") or "").strip().splitlines():
+                parts=[x.strip() for x in line.split(",")]
+                if len(parts)<3 or parts[0].lower()=="employee_id": continue
+                emp_id, ts, typ = parts[0], parts[1], parts[2].lower()
+                e = c.execute("SELECT * FROM employees WHERE id=?",(emp_id,)).fetchone()
+                if not e: skipped+=1; continue
+                day, tm = ts[:10], ts[11:19] or "09:00:00"
+                ex = c.execute("SELECT * FROM attendance WHERE employee_id=? AND day=?",(emp_id,day)).fetchone()
+                if ex and ((typ in ("in","check_in") and ex["check_in"]==tm) or (typ in ("out","check_out") and ex["check_out"]==tm)):
+                    skipped+=1; continue
+                self.record_attendance(c,dict(e),day,"out" if typ.startswith("out") or typ=="check_out" else "in",tm,"biometric-import")
+                imported+=1
+            audit(c,u["email"],"attendance.import",f"{imported} imported {skipped} skipped"); c.commit()
+            return J({"imported":imported,"skipped_duplicates":skipped})
+        if path in ("/api/staff/attendance/auto-absent","/api/staff/attendance/auto-checkout") and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            job = "auto-absent" if path.endswith("absent") else "auto-checkout"
+            return J(self.run_automation_job(c,job,u["email"]))
+        if path == "/api/staff/attendance/register":
+            month = qs.get("month", today[:7])
+            recs = rows(c,"SELECT a.*,e.name FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day LIKE ? ORDER BY e.name,a.day",(month+"%",))
+            if qs.get("format")=="csv" or path.endswith(".csv"):
+                self.send_text(to_csv(recs,["name","day","check_in","check_out","status","late_min","overtime_min","source"]),"text/csv"); return True
+            if qs.get("format")=="print":
+                trs="".join(f"<tr><td>{r['name']}</td><td>{r['day']}</td><td>{r['check_in'] or ''}</td><td>{r['check_out'] or ''}</td><td>{r['status']}</td><td>{r['late_min']}</td><td>{r['overtime_min']}</td></tr>" for r in recs)
+                self.send_text(print_doc("Attendance Register",f"TN-ATT-{month}",f"<table><tr><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Status</th><th>Late (m)</th><th>OT (m)</th></tr>{trs}</table>")); return True
+            summary={}
+            for r in recs:
+                s=summary.setdefault(r["name"],{"present":0,"absent":0,"late":0,"overtime_min":0})
+                s["present"]+=1 if r["check_in"] else 0; s["absent"]+=1 if r["status"]=="Absent" else 0
+                s["late"]+=1 if r["late_min"] else 0; s["overtime_min"]+=r["overtime_min"] or 0
+            return J({"month":month,"records":recs,"summary":summary})
+        if path == "/api/staff/attendance/corrections" and method=="POST":
+            emp=self.my_employee(c,u)
+            emp_id = data.get("employee_id") or (emp["id"] if emp else None)
+            if not emp_id: return J({"error":"employee_id required"},400)
+            cur=c.execute("INSERT INTO attendance_corrections(employee_id,day,requested_in,requested_out,reason,created) VALUES(?,?,?,?,?,?)",
+                          (emp_id,data.get("day",today),data.get("requested_in"),data.get("requested_out"),data.get("reason",""),datetime.now().isoformat(timespec="seconds")))
+            c.commit(); return J({"id":cur.lastrowid,"status":"Pending"})
+        if path == "/api/staff/attendance/corrections" and method=="GET":
+            return J(rows(c,"SELECT ac.*,e.name FROM attendance_corrections ac JOIN employees e ON e.id=ac.employee_id ORDER BY ac.id DESC"))
+        m=re.match(r"^/api/staff/attendance/corrections/(\d+)/(approve|reject)$",path)
+        if m and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            corr=c.execute("SELECT * FROM attendance_corrections WHERE id=?",(m.group(1),)).fetchone()
+            if not corr: return J({"error":"Not found"},404)
+            status="Approved" if m.group(2)=="approve" else "Rejected"
+            c.execute("UPDATE attendance_corrections SET status=?,decided_by=? WHERE id=?",(status,u["email"],corr["id"]))
+            if status=="Approved":
+                e=dict(c.execute("SELECT * FROM employees WHERE id=?",(corr["employee_id"],)).fetchone())
+                if corr["requested_in"]: self.record_attendance(c,e,corr["day"],"in",corr["requested_in"],"correction-approved")
+                if corr["requested_out"]: self.record_attendance(c,e,corr["day"],"out",corr["requested_out"],"correction-approved")
+                if not corr["requested_in"] and not corr["requested_out"]:
+                    self.record_attendance(c,e,corr["day"],"in",None,"geofence-override-approved")
+            audit(c,u["email"],"attendance.correction."+m.group(2),str(corr["id"])); c.commit()
+            return J({"ok":True,"status":status})
+        if path == "/api/staff/shifts":
+            if method=="POST":
+                if not HR: return J({"error":"HR only"},403)
+                cur=c.execute("INSERT INTO shifts(name,start,end,grace_min,weekly_off) VALUES(?,?,?,?,?)",
+                              (data["name"],data.get("start","09:00"),data.get("end","18:00"),int(data.get("grace_min",15)),data.get("weekly_off","Friday")))
+                c.commit(); return J({"id":cur.lastrowid})
+            return J(rows(c,"SELECT * FROM shifts"))
+        if path == "/api/staff/shifts/assign" and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            if data.get("department"):
+                c.execute("UPDATE employees SET shift_id=? WHERE department=?",(data["shift_id"],data["department"]))
+            else:
+                c.execute("UPDATE employees SET shift_id=? WHERE id=?",(data["shift_id"],data["employee_id"]))
+            c.commit(); return J({"ok":True})
+        # ----- leave -----
+        if path == "/api/staff/leaves" and method == "GET":
+            out = rows(c,"SELECT l.*,e.name,e.department FROM leaves l JOIN employees e ON e.id=l.employee_id ORDER BY l.id DESC")
+            if role=="Dept Head": out=[x for x in out if x["department"]==dept]
+            if role=="Employee":
+                emp=self.my_employee(c,u); out=[x for x in out if emp and x["employee_id"]==emp["id"]]
+            return J({"leaves":out,"calendar":[{"date":x["start"],"end":x["end"],"name":x["name"],"kind":x["kind"]} for x in out if x["status"]=="Approved"]})
+        if path == "/api/staff/leaves" and method == "POST":
+            emp=self.my_employee(c,u)
+            emp_id=data.get("employee_id") or (emp["id"] if emp else None)
+            if role=="Employee" and emp and int(emp_id)!=emp["id"]: return J({"error":"Self only"},403)
+            days=leave_days(data["start"],data["end"])
+            cur=c.execute("INSERT INTO leaves(employee_id,kind,start,end,days,reason) VALUES(?,?,?,?,?,?)",
+                          (emp_id,data.get("kind","Casual"),data["start"],data["end"],days,data.get("reason","")))
+            c.commit(); return J({"id":cur.lastrowid,"days":days,"status":"Pending"})
+        m=re.match(r"^/api/staff/leaves/(\d+)/(approve|reject)$",path)
+        if m and method=="POST":
+            lv=c.execute("SELECT l.*,e.department FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.id=?",(m.group(1),)).fetchone()
+            if not lv: return J({"error":"Not found"},404)
+            if role=="Dept Head" and lv["department"]!=dept: return J({"error":"Own department only"},403)
+            if not (HR or role=="Dept Head"): return J({"error":"Approver only"},403)
+            status="Approved" if m.group(2)=="approve" else "Rejected"
+            c.execute("UPDATE leaves SET status=? WHERE id=?",(status,lv["id"]))
+            audit(c,u["email"],"leave."+m.group(2),str(lv["id"])); c.commit(); return J({"ok":True,"status":status})
+        m=re.match(r"^/api/staff/leaves/balance/(\d+)$",path)
+        if m:
+            extra=int(get_setting(c,"leave_accrual_extra",0) or 0); out=[]
+            for kind in ("Casual","Sick","Annual"):
+                used=c.execute("SELECT COALESCE(SUM(days),0) FROM leaves WHERE employee_id=? AND kind=? AND status='Approved'",(m.group(1),kind)).fetchone()[0]
+                out.append(leave_balance(kind,used,extra if kind=="Annual" else 0))
+            return J(out)
+        # ----- payroll -----
+        if path == "/api/staff/payroll" and method=="GET":
+            month=qs.get("month",today[:7])
+            run=c.execute("SELECT * FROM payroll_runs WHERE month=?",(month,)).fetchone()
+            items=rows(c,"SELECT pi.*,e.name,e.department FROM payroll_items pi JOIN employees e ON e.id=pi.employee_id WHERE pi.run_id=?",(run["id"],)) if run else []
+            return J({"month":month,"run":dict(run) if run else None,"items":items,
+                      "totals":{"total":sum(i["net"] for i in items),"paid":sum(i["net"] for i in items if i["status"]=="Paid"),
+                                "unpaid":sum(i["net"] for i in items if i["status"]!="Paid")}})
+        if path == "/api/staff/payroll/run" and method=="POST":
+            month=data.get("month",today[:7])
+            c.execute("INSERT OR IGNORE INTO payroll_runs(month,created,created_by) VALUES(?,?,?)",(month,datetime.now().isoformat(timespec="seconds"),u["email"]))
+            run=dict(c.execute("SELECT * FROM payroll_runs WHERE month=?",(month,)).fetchone())
+            total=0
+            for e in rows(c,"SELECT * FROM employees WHERE COALESCE(status,'Active')='Active'"):
+                loan_ded=0
+                for lr in rows(c,"SELECT * FROM hr_records WHERE kind='loan' AND employee_id=? AND status='Approved'",(e["id"],)):
+                    d=json.loads(lr["data"] or "{}"); loan_ded+=emi_schedule(d.get("amount",0),d.get("months",1))[0]["amount"]
+                pay=payroll_calc(e["basic"],e["allowances"],(e.get("deductions") or 0)+loan_ded)
+                c.execute("INSERT INTO payroll_items(run_id,employee_id,basic,allowances,deductions,net) VALUES(?,?,?,?,?,?) ON CONFLICT(run_id,employee_id) DO UPDATE SET basic=excluded.basic,allowances=excluded.allowances,deductions=excluded.deductions,net=excluded.net",
+                          (run["id"],e["id"],pay["basic"],pay["allowances"],pay["deductions"],pay["net"]))
+                total+=pay["net"]
+                if rule_enabled(c,"payroll.run_generated","generate_payslips"):
+                    queue_outbox(c,"email",e["email"],f"Payslip {month} ready",f"Net pay BDT {pay['net']:,.0f}. View in self-service.")
+            c.execute("UPDATE payroll_runs SET total=?,status='Generated' WHERE id=?",(total,run["id"]))
+            audit(c,u["email"],"payroll.run",month); c.commit()
+            return J({"run_id":run["id"],"month":month,"total":total,"employees":c.execute("SELECT COUNT(*) FROM payroll_items WHERE run_id=?",(run["id"],)).fetchone()[0]})
+        m=re.match(r"^/api/staff/payroll/items/(\d+)/(pay|payslip)$",path)
+        if m:
+            item=c.execute("SELECT pi.*,e.name,e.designation,e.department,e.company FROM payroll_items pi JOIN employees e ON e.id=pi.employee_id WHERE pi.id=?",(m.group(1),)).fetchone()
+            if not item: return J({"error":"Not found"},404)
+            item=dict(item)
+            if m.group(2)=="pay" and method=="POST":
+                c.execute("UPDATE payroll_items SET status='Paid' WHERE id=?",(item["id"],)); c.commit(); return J({"ok":True,"status":"Paid"})
+            body=f"""<p><b>{item['name']}</b> · {item['designation']} · {item['department']}</p>
+            <table><tr><th>Component</th><th>Amount (BDT)</th></tr>
+            <tr><td>Basic</td><td>{item['basic']:,.0f}</td></tr><tr><td>Allowances</td><td>{item['allowances']:,.0f}</td></tr>
+            <tr><td>Deductions</td><td>{item['deductions']:,.0f}</td></tr>
+            <tr class="total"><td>Net Pay</td><td>{item['net']:,.0f}</td></tr></table><p>Status: {item['status']}</p>"""
+            self.send_text(print_doc("Payslip",f"TN-PAY-{item['id']:05d}",body,item["company"])); return True
+        # ----- pipeline / merit / CRM -----
+        if path == "/api/staff/pipeline":
+            apps=rows(c,"SELECT a.*,j.title job_title,j.company,j.department,j.requirements,u.name candidate,u.email FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id ORDER BY a.id DESC")
+            board={}
+            for st in PIPELINE+["Interview"]:
+                board[st]=[]
+            for a in apps:
+                cv=json.loads(a["cv"] or "{}")
+                a["profile_score"]=profile_strength({**cv,"email":a["email"]})["score"]
+                a["match"]=match_score(cv,{"title":a["job_title"],"requirements":a["requirements"]})
+                board.setdefault(a["status"],[]).append(a)
+            if qs.get("rank")=="profile":
+                for st in board: board[st].sort(key=lambda x:-x["profile_score"])
+            return J({"board":board,"counts":{k:len(v) for k,v in board.items()}})
+        if path == "/api/staff/pipeline/move" and method=="POST":
+            stage=data.get("stage")
+            if stage not in PIPELINE+["Interview"]: return J({"error":"Bad stage"},400)
+            c.execute("UPDATE applications SET status=? WHERE id=?",(stage,data["application_id"]))
+            if stage=="Shortlisted" and rule_enabled(c,"application.shortlisted","issue_admit_card"):
+                a=c.execute("SELECT * FROM applications WHERE id=?",(data["application_id"],)).fetchone()
+                if a and not a["roll"]: c.execute("UPDATE applications SET roll=? WHERE id=?",(make_roll(a["id"]),a["id"]))
+            audit(c,u["email"],"pipeline.move",f"{data['application_id']}->{stage}"); c.commit(); return J({"ok":True,"stage":stage})
+        if path == "/api/staff/merit":
+            weights={"profile":float(qs.get("w_profile",.2)),"mcq":float(qs.get("w_mcq",.3)),
+                     "written":float(qs.get("w_written",.3)),"viva":float(qs.get("w_viva",.2))}
+            out=[]
+            for a in rows(c,"SELECT a.*,j.title job_title,u.name candidate,u.email FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"):
+                cv=json.loads(a["cv"] or "{}"); prof=profile_strength({**cv,"email":a["email"]})["score"]
+                att=c.execute("SELECT * FROM attempts WHERE application_id=? ORDER BY id DESC",(a["id"],)).fetchone()
+                mcq=(100*att["mcq_score"]/att["mcq_total"]) if att and att["mcq_total"] else 0
+                written=att["written_marks"] or 0 if att else 0
+                viva_r=c.execute("SELECT AVG(score) s FROM viva_sessions WHERE application_id=? AND score IS NOT NULL",(a["id"],)).fetchone()
+                viva=viva_r["s"] or 0
+                out.append({"application_id":a["id"],"app_id":a["app_id"],"candidate":a["candidate"],"job":a["job_title"],
+                            "profile":prof,"mcq_percent":round(mcq,1),"written":written,"viva":viva,
+                            "merit":merit_score(prof,mcq,written,viva,weights)})
+            out.sort(key=lambda x:-x["merit"])
+            for i,x in enumerate(out): x["rank"]=i+1
+            return J({"weights":weights,"merit_list":out})
+        if path == "/api/staff/crm" and method=="POST":
+            cur=c.execute("INSERT INTO hr_records(kind,employee_id,title,data,status,created) VALUES('crm_note',?,?,?,?,?)",
+                          (data.get("application_id"),data.get("title","Note"),
+                           json.dumps({"note":data.get("note",""),"tags":data.get("tags",[]),"by":u["email"]}),"Open",datetime.now().isoformat(timespec="seconds")))
+            c.commit(); return J({"id":cur.lastrowid})
+        if path == "/api/staff/crm":
+            return J(rows(c,"SELECT * FROM hr_records WHERE kind='crm_note' ORDER BY id DESC"))
+        # ----- exams / viva / examiners -----
+        if path == "/api/staff/exams":
+            return J({"exams":rows(c,"SELECT id,title,duration_min,set_name,status,starts_at,venue,revised,company,selection_only,pass_marks,results_published FROM exams ORDER BY id DESC"),
+                      "checkins":rows(c,"SELECT * FROM checkins ORDER BY id DESC LIMIT 100"),
+                      "proctor_events":rows(c,"SELECT * FROM proctor_events ORDER BY id DESC LIMIT 100")})
+        m=re.match(r"^/api/staff/exams/(\d+)/(hall-pin|publish-results|selection-only)$",path)
+        if m and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            if m.group(2)=="hall-pin":
+                pin=data.get("pin") or ("TN-"+secrets.token_hex(3).upper())
+                c.execute("UPDATE exams SET hall_pin=? WHERE id=?",(hash_password(pin),m.group(1)))
+                audit(c,u["email"],"exam.hall_pin_rotate",m.group(1)); c.commit()
+                return J({"hall_pin":pin,"note":"Shown once — share with candidates via HR channel."})
+            if m.group(2)=="publish-results":
+                c.execute("UPDATE exams SET results_published=1 WHERE id=?",(m.group(1),)); c.commit()
+                return J({"ok":True,"results_published":True})
+            val=1 if data.get("selection_only",True) else 0
+            c.execute("UPDATE exams SET selection_only=? WHERE id=?",(val,m.group(1))); c.commit()
+            return J({"ok":True,"selection_only":bool(val)})
+        if path in ("/api/staff/viva","/api/staff/examiners"):
+            return J({"panelists":rows(c,"SELECT id,code,name FROM panelists"),
+                      "examiners":rows(c,"SELECT id,code,name FROM examiners"),
+                      "viva_sessions":rows(c,"SELECT v.*,a.app_id FROM viva_sessions v JOIN applications a ON a.id=v.application_id ORDER BY v.id DESC"),
+                      "examiner_marks":rows(c,"SELECT * FROM examiner_marks ORDER BY id DESC"),
+                      "assignments":rows(c,"SELECT * FROM examiner_assignments ORDER BY id DESC")})
+        if path == "/api/staff/examiners/assign" and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            try:
+                cur=c.execute("INSERT INTO examiner_assignments(attempt_id,examiner_id,created) VALUES(?,?,?)",
+                              (data["attempt_id"],data["examiner_id"],datetime.now().isoformat(timespec="seconds")))
+                c.commit(); return J({"id":cur.lastrowid})
+            except sqlite3.IntegrityError: return J({"error":"Already assigned"},409)
+        if path == "/api/staff/examiner-payments":
+            rate=float(qs.get("rate",get_setting(c,"examiner_rate_per_copy",50)))
+            out=[]
+            for ex in rows(c,"SELECT * FROM examiners"):
+                copies=c.execute("SELECT COUNT(*) FROM examiner_marks WHERE examiner_id=?",(ex["id"],)).fetchone()[0]
+                out.append({"examiner":ex["name"],"code":ex["code"],**examiner_payment(copies,rate)})
+            # divergence -> third examiner flags
+            flags=[]
+            for att in rows(c,"SELECT attempt_id,GROUP_CONCAT(marks) ms FROM examiner_marks GROUP BY attempt_id"):
+                marks=[float(x) for x in att["ms"].split(",")]
+                if needs_third_examiner(marks,float(get_setting(c,"examiner_divergence_threshold",20))):
+                    flags.append({"attempt_id":att["attempt_id"],"marks":marks,"needs_third_examiner":True})
+            return J({"rate_per_copy":rate,"settlements":out,"divergence_flags":flags})
+        if path == "/api/staff/examiner-payments/approve" and method=="POST":
+            cur=c.execute("INSERT INTO hr_records(kind,title,data,status,created) VALUES('examiner_settlement',?,?,?,?)",
+                          (f"Examiner settlement {data.get('month',today[:7])}",json.dumps(data),"Approved",datetime.now().isoformat(timespec="seconds")))
+            audit(c,u["email"],"examiner.settlement.approve",str(data)); c.commit(); return J({"id":cur.lastrowid,"status":"Approved"})
+        # ----- onboarding / notices -----
+        if path == "/api/staff/onboarding":
+            out=[]
+            for o in rows(c,"SELECT o.*,a.app_id,u.name candidate FROM onboardings o JOIN applications a ON a.id=o.application_id JOIN users u ON u.id=a.user_id ORDER BY o.id DESC"):
+                form=json.loads(o["form"] or "{}"); ok,missing=onboarding_complete(form)
+                out.append({**o,"paperwork_complete":ok,"missing":missing})
+            return J(out)
+        if path == "/api/staff/notices":
+            if method=="POST":
+                if not HR: return J({"error":"HR only"},403)
+                cur=c.execute("INSERT INTO notices(title,body,audience,target_company,target_department,created) VALUES(?,?,?,?,?,?)",
+                              (data["title"],data.get("body",""),data.get("audience","All"),data.get("company"),data.get("department"),datetime.now().isoformat(timespec="seconds")))
+                audit(c,u["email"],"notice.create",data["title"]); c.commit(); return J({"id":cur.lastrowid})
+            return J(rows(c,"SELECT * FROM notices ORDER BY id DESC"))
+        # ----- reports / month pack -----
+        if path == "/api/staff/reports":
+            return J({"headcount_by_company":rows(c,"SELECT company,COUNT(*) n FROM employees GROUP BY company"),
+                      "headcount_by_department":rows(c,"SELECT department,COUNT(*) n FROM employees GROUP BY department"),
+                      "attendance_trend":rows(c,"SELECT substr(day,1,7) month,COUNT(*) present,SUM(late_min>0) late FROM attendance WHERE check_in IS NOT NULL GROUP BY month"),
+                      "leave_trend":rows(c,"SELECT substr(start,1,7) month,SUM(days) days FROM leaves WHERE status='Approved' GROUP BY month"),
+                      "recruitment_funnel":{r["status"]:r["n"] for r in rows(c,"SELECT status,COUNT(*) n FROM applications GROUP BY status")},
+                      "attrition":{"exited":c.execute("SELECT COUNT(*) FROM employees WHERE status='Exited'").fetchone()[0],
+                                   "active":c.execute("SELECT COUNT(*) FROM employees WHERE COALESCE(status,'Active')='Active'").fetchone()[0]}})
+        m=re.match(r"^/api/staff/reports/(\w+)\.csv$",path)
+        if m:
+            kind=m.group(1)
+            data_rows={"employees":rows(c,"SELECT id,name,email,department,designation,company,status FROM employees"),
+                       "attendance":rows(c,"SELECT a.day,e.name,a.check_in,a.check_out,a.status,a.late_min FROM attendance a JOIN employees e ON e.id=a.employee_id"),
+                       "leaves":rows(c,"SELECT l.*,e.name FROM leaves l JOIN employees e ON e.id=l.employee_id"),
+                       "applications":rows(c,"SELECT a.app_id,a.status,u.name,u.email FROM applications a JOIN users u ON u.id=a.user_id")}.get(kind,[])
+            fields=list(data_rows[0].keys()) if data_rows else ["empty"]
+            self.send_text(to_csv(data_rows,fields),"text/csv"); return True
+        if path == "/api/staff/month-pack" and method=="GET":
+            month=qs.get("month",today[:7])
+            pack=c.execute("SELECT * FROM month_packs WHERE month=?",(month,)).fetchone()
+            data=json.loads(pack["data"]) if pack else self.month_pack_data(c,month)
+            prev=(date.fromisoformat(month+"-01")-timedelta(days=1)).strftime("%Y-%m")
+            prev_pack=c.execute("SELECT * FROM month_packs WHERE month=?",(prev,)).fetchone()
+            prev_data=json.loads(prev_pack["data"]) if prev_pack else self.month_pack_data(c,prev)
+            deltas={k:(data[k]-prev_data[k]) for k in ("headcount","attendance_percent","late_total","leave_taken_days","payroll_total","hires") if isinstance(data.get(k),(int,float))}
+            if qs.get("format")=="print":
+                trs="".join(f"<tr><td>{k.replace('_',' ').title()}</td><td>{v}</td><td>{deltas.get(k,'')}</td></tr>" for k,v in data.items() if not isinstance(v,(dict,list)))
+                funnel="".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k,v in data["recruitment_funnel"].items())
+                self.send_text(print_doc(f"Month-End Report Pack — {month}",f"TN-MONTH-{month}",
+                    f"<h3 style='font-family:Arial'>Executive Summary</h3><table><tr><th>Metric</th><th>Value</th><th>Δ vs prev</th></tr>{trs}</table>"
+                    f"<h3 style='font-family:Arial'>Recruitment Funnel</h3><table>{funnel}</table>")); return True
+            if qs.get("format")=="csv":
+                flat={k:v for k,v in data.items() if not isinstance(v,(dict,list))}
+                self.send_text(to_csv([flat],list(flat.keys())),"text/csv"); return True
+            return J({"pack":data,"previous_month":prev,"deltas":deltas,
+                      "archive":[r["month"] for r in rows(c,"SELECT month FROM month_packs ORDER BY month DESC")]})
+        if path == "/api/staff/month-pack/generate" and method=="POST":
+            month=data.get("month",today[:7]); pack=self.month_pack_data(c,month)
+            c.execute("INSERT INTO month_packs(month,data,created,created_by) VALUES(?,?,?,?) ON CONFLICT(month) DO UPDATE SET data=excluded.data,created=excluded.created",
+                      (month,json.dumps(pack),datetime.now().isoformat(timespec="seconds"),u["email"]))
+            audit(c,u["email"],"month_pack.generate",month); c.commit(); return J({"month":month,"pack":pack})
+        # ----- settings / users / org CRUD -----
+        if path == "/api/staff/settings":
+            if method in ("PUT","POST"):
+                if role!="Super Admin": return J({"error":"Super Admin only"},403)
+                for k,v in (data.get("settings") or data).items():
+                    c.execute("INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",(k,str(v)))
+                audit(c,u["email"],"settings.update",str(list(data.keys()))); c.commit()
+            return J({r["k"]:r["v"] for r in rows(c,"SELECT * FROM settings")})
+        if path == "/api/staff/users":
+            if method=="POST":
+                if role!="Super Admin": return J({"error":"Super Admin only"},403)
+                if data.get("role") not in STAFF_ROLES: return J({"error":"Bad role"},400)
+                try:
+                    cur=c.execute("INSERT INTO users(name,email,pw,role,profile,username,department,status) VALUES(?,?,?,?,?,?,?,'Active')",
+                                  (data["name"],data["email"].lower(),hash_password(data.get("password","Change@123")),data["role"],"{}",
+                                   data["email"].split("@")[0],data.get("department","")))
+                    c.commit(); return J({"id":cur.lastrowid})
+                except sqlite3.IntegrityError: return J({"error":"Email exists"},409)
+            return J(rows(c,"SELECT id,name,email,username,role,department,status FROM users ORDER BY id"))
+        m=re.match(r"^/api/staff/users/(\d+)/(activate|deactivate|role)$",path)
+        if m and method=="POST":
+            if role!="Super Admin": return J({"error":"Super Admin only"},403)
+            if m.group(2)=="role":
+                if data.get("role") not in ROLES: return J({"error":"Bad role"},400)
+                c.execute("UPDATE users SET role=? WHERE id=?",(data["role"],m.group(1)))
+            else:
+                c.execute("UPDATE users SET status=? WHERE id=?",("Active" if m.group(2)=="activate" else "Inactive",m.group(1)))
+            audit(c,u["email"],"user."+m.group(2),m.group(1)); c.commit(); return J({"ok":True})
+        m=re.match(r"^/api/staff/org/(companies|departments)(?:/(\d+))?$",path)
+        if m:
+            table=m.group(1)
+            if method=="GET": return J(rows(c,f"SELECT * FROM {table}"))
+            if role!="Super Admin" and not HR: return J({"error":"HR only"},403)
+            if method=="POST":
+                if table=="companies": cur=c.execute("INSERT INTO companies(name,code,category) VALUES(?,?,?)",(data["name"],data.get("code",""),data.get("category","")))
+                else: cur=c.execute("INSERT INTO departments(name,company) VALUES(?,?)",(data["name"],data.get("company","")))
+                c.commit(); return J({"id":cur.lastrowid})
+            if method in ("PUT",) and m.group(2):
+                for f in ("name","code","category","company"):
+                    if f in data:
+                        try: c.execute(f"UPDATE {table} SET {f}=? WHERE id=?",(data[f],m.group(2)))
+                        except sqlite3.OperationalError: pass
+                c.commit(); return J({"ok":True})
+            if method=="DELETE" and m.group(2):
+                c.execute(f"DELETE FROM {table} WHERE id=?",(m.group(2),)); c.commit(); return J({"ok":True})
+        if path == "/api/staff/audit":
+            return J(rows(c,"SELECT * FROM audit ORDER BY id DESC LIMIT 300"))
+        # ----- HRMS records modules -----
+        HRMS_KINDS={"appraisal","training","asset","document","expense","loan","ticket","disciplinary",
+                    "promotion","resignation","holiday","letter","profile_update","certificate"}
+        if path == "/api/staff/hrms" and method=="GET":
+            kind=qs.get("kind","")
+            out=rows(c,"SELECT r.*,e.name employee_name FROM hr_records r LEFT JOIN employees e ON e.id=r.employee_id WHERE (?='' OR r.kind=?) ORDER BY r.id DESC",(kind,kind))
+            for r in out: r["data"]=json.loads(r["data"] or "{}")
+            if role=="Employee":
+                emp=self.my_employee(c,u); out=[x for x in out if emp and x["employee_id"]==emp["id"] or x["kind"]=="holiday"]
+            extra={}
+            if kind=="document":
+                extra["expiry_alerts"]=[]
+                for r in out:
+                    exp=r["data"].get("expiry")
+                    if exp:
+                        days=(date.fromisoformat(exp)-date.today()).days
+                        if expiry_alert_level(days) and days>=0: extra["expiry_alerts"].append({"title":r["title"],"days_left":days})
+            return J({"records":out,**extra})
+        if path == "/api/staff/hrms" and method=="POST":
+            kind=data.get("kind")
+            if kind not in HRMS_KINDS: return J({"error":"Unknown HRMS kind"},400)
+            emp=self.my_employee(c,u)
+            emp_id=data.get("employee_id") or (emp["id"] if emp else None)
+            if role=="Employee" and emp and emp_id and int(emp_id)!=emp["id"]: return J({"error":"Self only"},403)
+            d=data.get("data") or {}
+            if kind=="loan": d["emi_schedule"]=emi_schedule(d.get("amount",0),d.get("months",1))
+            if kind=="resignation":
+                e=c.execute("SELECT * FROM employees WHERE id=?",(emp_id,)).fetchone()
+                d["final_settlement"]=final_settlement(e["basic"] if e else 0,int(d.get("notice_days",30)),
+                                                      int(d.get("served_days",0)),int(d.get("leave_remaining",0)))
+                d["clearance"]=d.get("clearance") or {"assets_returned":False,"handover_done":False,"finance_cleared":False,"it_access_revoked":False}
+            if kind=="training": d.setdefault("certificate",None)
+            status=data.get("status","Pending" if kind in ("expense","loan","resignation","letter","profile_update") else "Open")
+            cur=c.execute("INSERT INTO hr_records(kind,employee_id,title,data,status,created,updated) VALUES(?,?,?,?,?,?,?)",
+                          (kind,emp_id,data.get("title",kind.title()),json.dumps(d),status,
+                           datetime.now().isoformat(timespec="seconds"),datetime.now().isoformat(timespec="seconds")))
+            audit(c,u["email"],"hrms."+kind+".create",data.get("title","")); c.commit()
+            return J({"id":cur.lastrowid,"kind":kind,"status":status,"data":d})
+        m=re.match(r"^/api/staff/hrms/(\d+)/(approve|reject|complete|return|close|print)$",path)
+        if m and method in ("POST","GET"):
+            rec=c.execute("SELECT r.*,e.name employee_name,e.designation,e.department,e.company,e.joined FROM hr_records r LEFT JOIN employees e ON e.id=r.employee_id WHERE r.id=?",(m.group(1),)).fetchone()
+            if not rec: return J({"error":"Not found"},404)
+            rec=dict(rec); d=json.loads(rec["data"] or "{}"); act=m.group(2)
+            if act=="print":
+                body=f"<p><b>{rec.get('employee_name') or ''}</b> · {rec.get('designation') or ''} · {rec.get('department') or ''}</p><p>{d.get('body') or rec['title']}</p><table>"+"".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k,v in d.items() if not isinstance(v,(dict,list)))+"</table>"
+                self.send_text(print_doc(rec["title"],f"TN-HR-{rec['id']:05d}",body,rec.get("company") or "True North Digital")); return True
+            if not (HR or role in ("Dept Head","Finance")): return J({"error":"Approver only"},403)
+            status={"approve":"Approved","reject":"Rejected","complete":"Completed","return":"Returned","close":"Closed"}[act]
+            if rec["kind"]=="expense" and act=="approve" and data.get("reimburse"): status="Reimbursed"
+            if rec["kind"]=="training" and act=="complete": d["certificate"]=f"TN-CERT-{rec['id']:05d}"
+            if rec["kind"]=="asset" and act=="return": d["returned_at"]=today
+            if rec["kind"]=="appraisal" and data.get("rating") is not None: d["manager_rating"]=data["rating"]
+            c.execute("UPDATE hr_records SET status=?,data=?,updated=? WHERE id=?",(status,json.dumps(d),datetime.now().isoformat(timespec="seconds"),rec["id"]))
+            audit(c,u["email"],f"hrms.{rec['kind']}.{act}",str(rec["id"])); c.commit()
+            return J({"ok":True,"status":status,"data":d})
+        if path == "/api/staff/approvals":
+            items=[]
+            for l in rows(c,"SELECT l.*,e.name,e.department FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.status='Pending'"):
+                if role!="Dept Head" or l["department"]==dept: items.append({"type":"leave","id":l["id"],"title":f"{l['name']} {l['kind']} leave {l['start']}→{l['end']}"})
+            for r in rows(c,"SELECT * FROM hr_records WHERE status='Pending' ORDER BY id DESC"):
+                items.append({"type":r["kind"],"id":r["id"],"title":r["title"]})
+            for corr in rows(c,"SELECT * FROM attendance_corrections WHERE status='Pending'"):
+                items.append({"type":"attendance_correction","id":corr["id"],"title":f"Correction {corr['day']}"})
+            if role=="Super Admin":
+                for pu in rows(c,"SELECT * FROM users WHERE status='Pending Activation'"):
+                    items.append({"type":"staff_activation","id":pu["id"],"title":pu["email"]})
+            return J({"pending":items,"count":len(items)})
+        # ----- automation -----
+        if path == "/api/staff/automation":
+            return J({"jobs":rows(c,"SELECT * FROM automation_jobs ORDER BY id"),
+                      "rules":rows(c,"SELECT * FROM automation_rules ORDER BY id"),
+                      "logs":rows(c,"SELECT * FROM automation_logs ORDER BY id DESC LIMIT 100"),
+                      "outbox":rows(c,"SELECT * FROM outbox ORDER BY id DESC LIMIT 100"),
+                      "note":"Email/SMS/webhook delivery needs provider keys in env; outbox is dry-run queued by default."})
+        m=re.match(r"^/api/staff/automation/jobs/([\w-]+)/(run|toggle)$",path)
+        if m and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            if m.group(2)=="toggle":
+                c.execute("UPDATE automation_jobs SET enabled=1-enabled WHERE name=?",(m.group(1),)); c.commit()
+                return J(dict(c.execute("SELECT * FROM automation_jobs WHERE name=?",(m.group(1),)).fetchone()))
+            res=self.run_automation_job(c,m.group(1),u["email"])
+            return J(res or {"error":"Unknown job"},200 if res else 404)
+        m=re.match(r"^/api/staff/automation/rules/(\d+)/toggle$",path)
+        if m and method=="POST":
+            c.execute("UPDATE automation_rules SET enabled=1-enabled WHERE id=?",(m.group(1),)); c.commit()
+            return J(dict(c.execute("SELECT * FROM automation_rules WHERE id=?",(m.group(1),)).fetchone()))
+        if path == "/api/staff/automation/outbox/send" and method=="POST":
+            sent=0
+            for o in rows(c,"SELECT * FROM outbox WHERE status IN ('Queued','Failed') AND attempts<3"):
+                # dry-run adapter: no provider keys => stays queued with attempt recorded honestly
+                configured = bool(os.environ.get("TNHR_SMTP_HOST") or os.environ.get("TNHR_SMS_API_KEY") or os.environ.get("TNHR_WEBHOOK_URL"))
+                c.execute("UPDATE outbox SET attempts=attempts+1,status=?,sent_at=? WHERE id=?",
+                          ("Sent" if configured else "Queued",datetime.now().isoformat(timespec="seconds") if configured else None,o["id"]))
+                sent+=1 if configured else 0
+            c.commit(); return J({"processed":sent,"dry_run":not bool(os.environ.get("TNHR_SMTP_HOST")),
+                                  "note":"Configure TNHR_SMTP_HOST/TNHR_SMS_API_KEY/TNHR_WEBHOOK_URL for live delivery."})
+        # ----- search / backup / keys / webhooks / sessions / totp -----
+        if path == "/api/staff/search":
+            q=qs.get("q","").lower()
+            return J({"employees":[e for e in rows(c,"SELECT id,name,email,department FROM employees") if q in (e["name"]+e["email"]).lower()],
+                      "candidates":[a for a in rows(c,"SELECT a.app_id,a.status,u.name,u.email FROM applications a JOIN users u ON u.id=a.user_id") if q in (a["name"]+a["email"]+a["app_id"]).lower()],
+                      "jobs":[j for j in rows(c,"SELECT id,title,company,department,status FROM jobs") if q in (j["title"]+j["company"]).lower()]})
+        if path == "/api/staff/backup":
+            if role!="Super Admin": return J({"error":"Super Admin only"},403)
+            if method=="POST":
+                data_in=data.get("backup") or {}
+                restored=0
+                for table,recs in data_in.items():
+                    if table not in TABLES: continue
+                    cols=[r[1] for r in c.execute(f"PRAGMA table_info({table})")]
+                    for rec in recs:
+                        keys=[k for k in rec if k in cols]
+                        try:
+                            c.execute(f"INSERT OR REPLACE INTO {table}({','.join(keys)}) VALUES({','.join('?'*len(keys))})",[rec[k] for k in keys]); restored+=1
+                        except Exception: pass
+                c.commit(); return J({"restored":restored})
+            tables=["companies","departments","jobs","employees","notices","settings","shifts"]
+            return J({"backup":{t:rows(c,f"SELECT * FROM {t}") for t in tables},"exported_at":datetime.now().isoformat(timespec="seconds")})
+        if path in ("/api/staff/api-keys","/api/staff/webhooks"):
+            kind="api_key" if path.endswith("api-keys") else "webhook"
+            if method=="POST":
+                if role!="Super Admin": return J({"error":"Super Admin only"},403)
+                secret=secrets.token_urlsafe(24) if kind=="api_key" else data.get("url","")
+                cur=c.execute("INSERT INTO hr_records(kind,title,data,status,created) VALUES(?,?,?,?,?)",
+                              (kind,data.get("name",kind),json.dumps({"secret_hash":hashlib.sha256(secret.encode()).hexdigest(),"url":data.get("url",""),"events":data.get("events",[])}),"Active",datetime.now().isoformat(timespec="seconds")))
+                c.commit(); return J({"id":cur.lastrowid,"api_key":secret if kind=="api_key" else None,"note":"Shown once."})
+            return J(rows(c,"SELECT id,kind,title,status,created FROM hr_records WHERE kind=?",(kind,)))
+        if path == "/api/staff/sessions":
+            if method=="POST" and data.get("revoke_token"):
+                c.execute("DELETE FROM sessions WHERE token=? AND user_id=?",(data["revoke_token"],u["id"])); c.commit(); return J({"ok":True})
+            return J(rows(c,"SELECT token,created FROM sessions WHERE user_id=? ORDER BY created DESC",(u["id"],)))
+        if path == "/api/staff/totp/enable" and method=="POST":
+            secret=totp_secret()
+            prof=json.loads(u["profile"] or "{}"); prof["totp_secret"]=secret
+            c.execute("UPDATE users SET profile=? WHERE id=?",(json.dumps(prof),u["id"])); c.commit()
+            return J({"secret":secret,"otpauth":f"otpauth://totp/TrueNorthHR:{u['email']}?secret={secret}&issuer=TrueNorthHR"})
+        if path == "/api/staff/totp/verify" and method=="POST":
+            prof=json.loads(u["profile"] or "{}")
+            ok=bool(prof.get("totp_secret")) and verify_totp(prof["totp_secret"],data.get("code",""))
+            if ok:
+                prof["totp_enabled"]=True; c.execute("UPDATE users SET profile=? WHERE id=?",(json.dumps(prof),u["id"])); c.commit()
+            return J({"ok":ok},200 if ok else 403)
+        # ----- Admin AI Assistant -----
+        if path == "/api/staff/ai/chat" and method == "POST":
+            if role not in ("Super Admin","HR Admin","HR"): return J({"error":"Admin AI is Super Admin/HR Admin only"},403)
+            if data.get("confirm") and data.get("action"):
+                res = self.ai_execute(c, u, data["action"])
+                if res is None: return J({"error":"Nothing to execute"},400)
+                ans = f"Done ✅ {data['action'].get('label','Action')} — {json.dumps(res)}"
+                c.execute("INSERT INTO ai_chats(user_id,question,answer,intent,created) VALUES(?,?,?,?,?)",
+                          (u["id"],"[confirmed] "+str(data["action"].get("label","")),ans,"action-executed",datetime.now().isoformat(timespec="seconds")))
+                c.commit(); return J({"answer":ans,"executed":res,"needs_confirmation":False})
+            out = self.ai_answer(c, u, data.get("message",""))
+            out["llm_adapter"] = ("configured" if (os.environ.get("OPENAI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"))
+                                  else "offline deterministic engine (set OPENAI_API_KEY/ANTHROPIC_API_KEY for LLM adapter)")
+            c.execute("INSERT INTO ai_chats(user_id,question,answer,intent,created) VALUES(?,?,?,?,?)",
+                      (u["id"],data.get("message",""),out["answer"],out["intent"],datetime.now().isoformat(timespec="seconds")))
+            c.commit(); return J(out)
+        if path == "/api/staff/ai/history":
+            if role not in ("Super Admin","HR Admin","HR"): return J({"error":"Admin only"},403)
+            return J(rows(c,"SELECT * FROM ai_chats WHERE user_id=? ORDER BY id DESC LIMIT 50",(u["id"],)))
+        if path == "/api/staff/ai/insights":
+            if role not in ("Super Admin","HR Admin","HR"): return J({"error":"Admin only"},403)
+            return J(self.ai_insights(c))
+        # ----- applicants shortlist + downloads -----
+        m=re.match(r"^/api/staff/jobs/(\d+)/applicants$",path)
+        if m and method=="GET":
+            if not HR: return J({"error":"HR only"},403)
+            job=one(c,"SELECT * FROM jobs WHERE id=?",(m.group(1),))
+            if not job: return J({"error":"Job not found"},404)
+            apps=[]
+            for a in rows(c,"SELECT a.*,u.name,u.email,u.mobile FROM applications a JOIN users u ON u.id=a.user_id WHERE a.job_id=? AND a.deleted_at IS NULL",(m.group(1),)):
+                d=dict(a); cv=json.loads(a.get("cv_snapshot") or "{}"); d["profile_score"]=profile_strength({**cv,"email":a["email"]})["score"]
+                d["match"]=match_score(job,cv); apps.append(d)
+            return J({"job":job,"applicants":apps})
+        if path=="/api/staff/applicants/shortlist" and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            ids=data.get("ids") or []
+            for i in ids:
+                c.execute("UPDATE applications SET status='Shortlisted' WHERE id=?",(i,))
+                a=one(c,"SELECT a.*,u.name,u.email,u.mobile FROM applications a JOIN users u ON u.id=a.user_id WHERE a.id=?",(i,))
+                if a: queue_outbox(c,"email",a["email"],"You are shortlisted","Congratulations, you have been shortlisted.")
+            audit(c,u["email"],"applicants.shortlist",str(ids)); c.commit()
+            return J({"ok":True,"shortlisted":len(ids)})
+        m=re.match(r"^/api/staff/jobs/(\d+)/auto-shortlist$",path)
+        if m and method=="POST":
+            if not HR: return J({"error":"HR only"},403)
+            job=one(c,"SELECT * FROM jobs WHERE id=?",(m.group(1),))
+            if not job: return J({"error":"Job not found"},404)
+            min_p=float(data.get("min_profile") or 0); min_m=float(data.get("min_match") or 0)
+            picked=[]
+            for a in rows(c,"SELECT a.*,u.name,u.email,u.mobile FROM applications a JOIN users u ON u.id=a.user_id WHERE a.job_id=? AND a.deleted_at IS NULL",(m.group(1),)):
+                ms=match_score(job,json.loads(a.get("cv_snapshot") or "{}"))["score"]
+                ps=profile_strength({**json.loads(a.get("cv_snapshot") or "{}"),"email":a["email"]})["score"]
+                if ps>=min_p and ms>=min_m:
+                    picked.append({"id":a["id"],"name":a["name"],"profile_score":ps,"match":ms})
+            if data.get("apply"):
+                for x in picked: c.execute("UPDATE applications SET status='Shortlisted' WHERE id=?",(x["id"],))
+                audit(c,u["email"],"applicants.auto-shortlist",str([x["id"] for x in picked])); c.commit()
+            return J({"preview":picked,"applied":bool(data.get("apply")),"count":len(picked)})
+        m=re.match(r"^/api/staff/jobs/(\d+)/shortlisted\.(csv|xls|html)$",path)
+        if m and method=="GET":
+            if not HR: return J({"error":"HR only"},403)
+            job=one(c,"SELECT * FROM jobs WHERE id=?",(m.group(1),))
+            apps=rows(c,"SELECT a.*,u.name,u.email,u.mobile FROM applications a JOIN users u ON u.id=a.user_id WHERE a.job_id=? AND a.status IN ('Shortlisted','Exam','Viva','Offer','Hired') AND a.deleted_at IS NULL",(m.group(1),))
+            recs=[{"name":a["name"],"mobile":a["mobile"],"email":a["email"],"profile_score":profile_strength({**json.loads(a.get("cv_snapshot") or "{}"),"email":a["email"]})["score"],
+                   "match":match_score(job,json.loads(a.get("cv_snapshot") or "{}"))["score"],"stage":a["status"],"code":a["app_id"]} for a in apps]
+            if m.group(2) in ("csv","xls"):
+                self.send_text(to_csv(recs,["name","mobile","email","profile_score","match","stage","code"]),"text/csv"); return True
+            body=f"<h3>{esc(job['title'])} — {esc(job['company'])}</h3>"+table_html(recs,["name","mobile","email","profile_score","match","stage"])
+            self.send_text(print_doc("Shortlisted Candidates",body,"TN-SHORTLIST-"+m.group(1))); return True
+        m=re.match(r"^/api/staff/applicants/(\d+)/cv$",path)
+        if m and method=="GET":
+            if not HR: return J({"error":"HR only"},403)
+            a=one(c,"SELECT a.*,u.name,u.email,u.mobile FROM applications a JOIN users u ON u.id=a.user_id WHERE a.id=?",(m.group(1),))
+            if not a: return J({"error":"Not found"},404)
+            cv=json.loads(a.get("cv_snapshot") or "{}")
+            body=f"<h3>{esc(a['name'])}</h3><p>{esc(a['mobile'])} · {esc(a['email'])} · {esc(a['app_id'] or '')}</p><pre>{esc(json.dumps(cv,indent=1))}</pre>"
+            self.send_text(print_doc("Candidate CV",body,"TN-CV-"+m.group(1))); return True
+        if path=="/api/staff/applicants/cv-pack" and method=="GET":
+            if not HR: return J({"error":"HR only"},403)
+            ids=[i for i in qs.get("ids","").split(",") if i.isdigit()]
+            parts=[]
+            for i in ids:
+                a=one(c,"SELECT a.*,u.name,u.email,u.mobile FROM applications a JOIN users u ON u.id=a.user_id WHERE a.id=?",(i,))
+                if a: parts.append(f"<section style='page-break-after:always'><h3>{esc(a['name'])}</h3><p>{esc(a['mobile'])} · {esc(a['email'])}</p><pre>{esc(json.dumps(json.loads(a.get('cv_snapshot') or '{}'),indent=1))}</pre></section>")
+            self.send_text(print_doc("Bulk CV Pack","".join(parts) or "<p>No CVs selected.</p>","TN-CVPACK")); return True
+        # ----- universal CRUD (edit/delete/select/bulk/trash) -----
+        CRUD_TABLES = {"employees","jobs","applications","departments","companies","notices","exams",
+                       "panelists","examiners","hr_records","users","automation_rules"}
+        if path == "/api/staff/trash":
+            if not HR: return J({"error":"HR only"},403)
+            out=[]
+            for t in sorted(CRUD_TABLES):
+                for r in rows(c,f"SELECT id FROM {t} WHERE deleted_at IS NOT NULL"):
+                    out.append({"table":t,"id":r["id"]})
+            return J({"trash":out})
+        m=re.match(r"^/api/staff/crud/(\w+)(?:/(\d+)/(restore))?$",path)
+        if m and m.group(1) in CRUD_TABLES:
+            table=m.group(1)
+            if role=="Employee" or role=="Finance": return J({"error":"Permission denied for CRUD"},403)
+            if m.group(3)=="restore" and method=="POST":
+                c.execute(f"UPDATE {table} SET deleted_at=NULL WHERE id=?",(m.group(2),))
+                audit(c,u["email"],f"crud.{table}.restore",m.group(2)); c.commit(); return J({"ok":True,"restored":True})
+            if method=="GET":
+                cols=[r[1] for r in c.execute(f"PRAGMA table_info({table})") if r[1] not in ("pw","passcode","hall_pin")]
+                return J(rows(c,f"SELECT {','.join(cols)} FROM {table} WHERE deleted_at IS NULL ORDER BY id DESC"))
+            if method=="POST" and data.get("bulk"):
+                ids=data.get("ids") or []; act=data.get("action")
+                if act=="delete":
+                    for i in ids: c.execute(f"UPDATE {table} SET deleted_at=? WHERE id=?",(datetime.now().isoformat(timespec="seconds"),i))
+                elif act=="status" and data.get("status"):
+                    for i in ids:
+                        try: c.execute(f"UPDATE {table} SET status=? WHERE id=?",(data["status"],i))
+                        except sqlite3.OperationalError: pass
+                elif act in ("approve","reject"):
+                    for i in ids:
+                        try: c.execute(f"UPDATE {table} SET status=? WHERE id=?",("Approved" if act=="approve" else "Rejected",i))
+                        except sqlite3.OperationalError: pass
+                elif act=="export":
+                    recs=[dict(c.execute(f"SELECT * FROM {table} WHERE id=?",(i,)).fetchone()) for i in ids]
+                    recs=[{k:v for k,v in r.items() if k not in ("pw","passcode","hall_pin")} for r in recs if r]
+                    self.send_text(to_csv(recs,list(recs[0].keys()) if recs else ["id"]),"text/csv"); return True
+                audit(c,u["email"],f"crud.{table}.bulk.{act}",str(ids)); c.commit()
+                return J({"ok":True,"action":act,"count":len(ids)})
+            if method in ("PUT","POST") and data.get("id"):
+                cols={r[1] for r in c.execute(f"PRAGMA table_info({table})")} - {"id","pw","passcode","hall_pin","deleted_at"}
+                for k,v in data.items():
+                    if k in cols: c.execute(f"UPDATE {table} SET {k}=? WHERE id=?",(v,data["id"]))
+                audit(c,u["email"],f"crud.{table}.edit",str(data["id"])); c.commit()
+                return J({"ok":True,"id":data["id"]})
+            if method=="DELETE" and data.get("id"):
+                c.execute(f"UPDATE {table} SET deleted_at=? WHERE id=?",(datetime.now().isoformat(timespec="seconds"),data["id"]))
+                audit(c,u["email"],f"crud.{table}.delete",str(data["id"])); c.commit()
+                return J({"ok":True,"soft_deleted":True,"id":data["id"]})
+        # ----- self service -----
+        if path == "/api/staff/me":
+            emp=self.my_employee(c,u)
+            return J({"user":public_user(u),"employee":emp,
+                      "attendance":rows(c,"SELECT * FROM attendance WHERE employee_id=? ORDER BY day DESC LIMIT 31",(emp["id"],)) if emp else [],
+                      "leaves":rows(c,"SELECT * FROM leaves WHERE employee_id=? ORDER BY id DESC",(emp["id"],)) if emp else [],
+                      "payslips":rows(c,"SELECT pi.*,pr.month FROM payroll_items pi JOIN payroll_runs pr ON pr.id=pi.run_id WHERE pi.employee_id=? ORDER BY pr.month DESC",(emp["id"],)) if emp else []})
+        return J({"error":"Not found: "+path},404)
 
     def _login(self, c, user_id):
         tok = secrets.token_urlsafe(32)
@@ -1647,6 +2961,8 @@ def offer_letter(name, job, salary, joining):
             "Warm regards,\nHuman Resources\nTrue North Digital")
 
 def payslip_html(e, pay):
+    return print_doc("Payslip", "TN-PAY-" + str(e.get("id","")), f"<p><b>{e['name']}</b> · {e['designation']} · {e['department']}</p><table><tr><th>Component</th><th>BDT</th></tr><tr><td>Basic</td><td>{pay['basic']:,.0f}</td></tr><tr><td>Allowances</td><td>{pay['allowances']:,.0f}</td></tr><tr><td>Gross</td><td>{pay['gross']:,.0f}</td></tr><tr><td>Deductions</td><td>{pay['deductions']:,.0f}</td></tr><tr class=\"total\"><td>Net Pay</td><td>{pay['net']:,.0f}</td></tr></table>")
+def _old_payslip_html(e, pay):
     return f"""<!doctype html><html><head><title>Payslip — {e['name']}</title>
 <style>body{{font-family:system-ui;margin:40px;color:#0a1f44}}h1{{color:#0a1f44;border-bottom:3px solid #c9a227;padding-bottom:8px}}
 table{{border-collapse:collapse;min-width:340px}}td{{border:1px solid #ccc;padding:8px 14px}}@media print{{button{{display:none}}}}</style></head>
@@ -1656,8 +2972,22 @@ table{{border-collapse:collapse;min-width:340px}}td{{border:1px solid #ccc;paddi
 <tr><td><b>Net Pay</b></td><td><b>BDT {pay['net']:,.0f}</b></td></tr></table>
 <p>Sandbox demo payslip.</p><button onclick="print()">Print</button></body></html>"""
 
+def _scheduler():
+    import threading as _t
+    def loop():
+        while True:
+            time.sleep(60)
+            try:
+                init_db(); c = db(); h = Handler.__new__(Handler)
+                for j in rows(c, "SELECT * FROM automation_jobs WHERE enabled=1"):
+                    if job_due(j["last_run"], j["interval_min"], time.time(), True):
+                        h.run_automation_job(c, j["name"], "scheduler")
+                c.close()
+            except Exception: pass
+    _t.Thread(target=loop, daemon=True).start()
 def main():
     init_db()
+    if os.environ.get("TNHR_AUTOMATION") == "1": _scheduler()
     print(f"True North Central HR -> http://127.0.0.1:{PORT}  (sandbox demo)")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 
