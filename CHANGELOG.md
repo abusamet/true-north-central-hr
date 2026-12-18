@@ -1,4 +1,18 @@
 # Changelog
+## v0.6.0 — 2026-12-18
+- Central-command homepage (original True North copy/branding): navy top bar with
+  Portals/Capabilities/Governance/Careers + Staff Sign In, dark navy grid hero with
+  eyebrow/headline/CTAs/stats card, Choose Your Entry Point (4 portal cards + examiner
+  and joining pill links), six Operational Capabilities cards, reporting-lines cards,
+  navy footer with portal links.
+- Staff sign-in centered card: navy header block, Sign in with Google, divider,
+  email/username + password eye toggle, teal Sign In, register/IT Auth Setup links,
+  public portals card (Careers / MCQ Test / Viva Guest / External Examiner).
+- Careers portal: header bar with Homepage/Open Circulars/My Dashboard/Exam Hall tabs,
+  search bar + filters, job list cards (code, due date, Applied/CV Locked badge),
+  two-column job detail (duties/requirements, compensation) with navy locked-CV banner
+  for submitted applications.
+- All features/functions preserved; mobile responsive, dark mode, EN/BN. 220 tests.
 ## v0.5.0 — 2026-12-18
 - Clean minimalistic UI redesign (navy/gold, white space, subtle borders/shadows, one accent).
 - Mobile + PC optimized: responsive breakpoints, hamburger menu + bottom navigation on mobile,

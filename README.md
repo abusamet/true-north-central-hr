@@ -5,13 +5,19 @@
 <p align="center">
 <img src="https://img.shields.io/badge/license-MIT-c9a227" alt="MIT">
 <img src="https://img.shields.io/badge/python-3.11%2B-0a1f44" alt="Python">
-<img src="https://img.shields.io/badge/version-v0.5.0-c9a227" alt="Version">
+<img src="https://img.shields.io/badge/version-v0.6.0-c9a227" alt="Version">
 <img src="https://img.shields.io/badge/PRs-welcome-137a4b" alt="PRs welcome">
 </p>
 
-## Design (v0.5.0)
-Clean minimalistic navy/gold UI, optimized for mobile and PC: responsive breakpoints,
-hamburger + bottom navigation on phones, sticky header, skeleton loading, dark mode, EN/BN.
+## Design (v0.6.0)
+Central-command layout with original True North copy/branding: navy top bar
+(Portals / Capabilities / Governance / Careers + Staff Sign In), dark navy grid hero
+with stats card, "Choose Your Entry Point" portal cards, six Operational Capabilities
+cards, reporting-lines section and navy footer. Staff sign-in is a centered card
+(Google + email/username + teal sign-in + public portals). Careers has a portal
+header with tabs, search, job list cards and a two-column job detail with
+compensation and locked-CV banner for submitted applications. Mobile responsive
+(cards stack, hamburger + bottom navigation), dark mode and EN/BN preserved.
 
 ## Why this exists
 Growing groups end up recruiting through scattered forms, inboxes and spreadsheets. True North Central HR puts the whole journey in one place: public career portal → application → screening → online exam with admit card → interview → offer → employee records, attendance, leave and payroll — across multiple companies and departments, with an audit log over everything.
