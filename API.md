@@ -41,3 +41,26 @@ Base: http://127.0.0.1:8801 · Auth: `Authorization: Bearer <token>`
 | POST | /api/auth/staff-register | public | staff account request (pending) |
 | GET | /api/admin/staff-pending | Super Admin | activation queue |
 | POST | /api/admin/staff/{id}/approve, /reject | Super Admin | activate / reject staff |
+| GET | /api/exam-windows, /api/exam-windows/{id} | public | windows + state/countdown/instructions |
+| POST | /api/exam/entry | hall PIN + identity | check-in + waiting room (entry token) |
+| GET | /api/exam/waiting-room?entry_token= | entry token | countdown / auto-unlock state |
+| POST | /api/exam/paper | entry token | paper when live (403 while waiting) |
+| POST | /api/exam/proctor-event | entry token | log leave/return, auto-submit decision |
+| GET | /api/admin/exam-checkins, /api/admin/proctor-events | HR | check-ins + proctor log |
+| POST | /api/admin/exams/{id}/hall-pin, /selection-mode | HR | set PIN (hashed) / marks visibility |
+| GET | /api/my/admit-cards | candidate | sequential admit cards |
+| POST | /api/guest/admit-cards, /api/guest/admit-card-print | code+mobile | cards / printable card |
+| POST | /api/guest/written-portal, /api/guest/selection-status | code+mobile | qualified gate / selection-only status |
+| GET | /api/auth/google/config · POST /api/auth/google | public | Google OAuth adapter state |
+| POST | /api/auth/unified-login | identifier+password | staff / viva panelist / written examiner |
+| POST | /api/auth/change-password | user | forced initial-password change |
+| POST | /api/admin/staff-accounts | HR | create staff (initial password = mobile) |
+| GET | /api/cv-sections | public | 6 Master CV sections + weights |
+| GET/PUT | /api/my/master-cv | candidate | reusable Master CV |
+| POST | /api/guest/master-cv, /api/guest/master-cv/save | code+mobile | guest Master CV |
+| PUT | /api/my/applications/{id}/cv | candidate | always 403 — submitted snapshot locked |
+| GET | /api/org-structure | public | reporting lines + org chart |
+| POST | /api/admin/employees/{id}/transfer | HR | posting/transfer with continuity |
+| GET | /api/employees/{id}/history | public | transfer history + record counts |
+| POST | /api/joining/offer-decision | code/token+mobile | accept/decline (timestamped, final) |
+| POST | /api/joining/appointment-letter | code/token+mobile | approved letter download (HTML) |

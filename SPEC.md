@@ -21,3 +21,17 @@ Super Admin (all + role/staff activation), HR Admin/HR (recruitment + people), D
 ## Data & safety
 SQLite persistence, PBKDF2 password hashing, bearer sessions, audit log, fictional seed data only.
 Production requires HTTPS, credential rotation, backups and a privacy review.
+
+13. Exam portal: windows (Upcoming/Live/Closed/Revised) + countdown, waiting room auto-unlock,
+    Hall PIN entry (hashed), declaration, single attempt, shared MCQ+Written timer,
+    screen-lock proctoring (5s warning, 2nd leave auto-submit), proctor-event log, HR check-in view.
+14. Sequential admit cards (MCQ then Written) with print/download.
+15. Staff Authentication: unified Email/Username/User ID sign-in (staff/panelist/examiner),
+    Google OAuth adapter (GOOGLE_CLIENT_ID env, honest unconfigured state), initial password =
+    registered mobile + forced change, IT Auth Setup panel.
+16. Written portal MCQ-qualified gate; Selection-Only Status (marks confidential, HR-configurable).
+17. Guest dashboard tabs/counts/header/refresh/sign-out; Master CV 6 sections (25/20/20/10/15/10)
+    vs permanently locked submitted snapshots.
+18. Org structure reporting lines + org chart; employee transfer with record continuity/history.
+19. Joining & Appointment: code/token (TN-ONB-…) toggle + mobile verify, Open Joining Pass,
+    approved letter download, offer accept/decline timestamped, onboarding paperwork.

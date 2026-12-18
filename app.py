@@ -41,6 +41,28 @@ LIFECYCLE_PILLARS = [
     {"name": "Reward", "blurb": "Transparent payroll summaries and payslips."},
 ]
 
+# Organization structure: reporting lines for True North companies (original copy).
+ORG_STRUCTURE = {
+    "root": "True North Central Admin & HR",
+    "note": ("Units marked Direct Under Chairman send strategic reports to the Chairman, while "
+             "attendance, hiring, evaluations and compliance run through Central Admin & HR."),
+    "groups": [
+        {"name": "Direct Under Central Admin & HR", "reporting": "central_hr",
+         "units": ["Administration", "Human Resources", "Central Security", "PR & IT Operations"]},
+        {"name": "Direct Under Chairman — monitored via Central Admin & HR", "reporting": "chairman",
+         "units": ["Group Branding", "Central IT & Digital Infrastructure"]},
+    ],
+}
+
+def org_tree(companies: list, departments: list) -> dict:
+    """Org chart payload: reporting-line groups + companies with their departments."""
+    by_company = {}
+    for d in departments:
+        by_company.setdefault(d.get("company") or "—", []).append(d["name"])
+    return {**ORG_STRUCTURE,
+            "companies": [{"name": c["name"], "code": c.get("code"), "category": c.get("category"),
+                           "departments": by_company.get(c["name"], [])} for c in companies]}
+
 # ---------- pure helpers (unit-tested) ----------
 def hash_password(pw: str, salt: str | None = None) -> str:
     salt = salt or secrets.token_hex(16)
@@ -83,6 +105,130 @@ def score_mcq(questions: list, answers: dict) -> tuple[float, float]:
 def exam_expired(started_at: float, duration_min: int, now: float | None = None) -> bool:
     return (now or time.time()) >= started_at + duration_min * 60
 
+# ----- exam portal: windows, countdown, admit cards, proctoring (v0.3) -----
+EXAM_INSTRUCTIONS = [
+    "Sign in with your Exam Hall PIN, full name, mobile, email and your unique Exam Roll ID (or Application Code).",
+    "One attempt only. Check-in is final and the shared timer cannot be paused.",
+    "Section A (MCQ) is answered on screen. Section B (Written) uses the plain-text box (autocorrect disabled).",
+    "Strict screen-lock proctoring: leaving the exam screen hides the paper with a 5-second final warning. "
+    "Returning within 5 seconds resumes; staying away longer, or leaving a second time, auto-submits your attempt.",
+    "Do not switch tabs, minimise the window, or exit fullscreen during the test. Submit before the timer ends "
+    "or answers auto-submit.",
+]
+
+def parse_dt(value) -> float | None:
+    """ISO datetime/date -> epoch seconds (local time), or None."""
+    if value in (None, ""): return None
+    if isinstance(value, (int, float)): return float(value)
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "")).timestamp()
+    except ValueError:
+        return None
+
+def countdown_parts(seconds: float) -> dict:
+    total = max(0, int(seconds))
+    return {"days": total // 86400, "hours": (total % 86400) // 3600,
+            "minutes": (total % 3600) // 60, "seconds": total % 60, "total_seconds": total}
+
+def exam_window_state(starts_at, duration_min: int, now: float | None = None,
+                      revised: bool = False) -> dict:
+    """Window state for an exam: Upcoming / Live / Window Closed (+ Revised Schedule flag)."""
+    now = time.time() if now is None else now
+    start = parse_dt(starts_at)
+    if start is None:  # legacy exam without a schedule is open now
+        return {"state": "Live", "revised_schedule": bool(revised), "starts_at": None,
+                "seconds_to_start": 0, "seconds_left": int(duration_min) * 60,
+                "countdown": countdown_parts(0)}
+    end = start + int(duration_min) * 60
+    if now < start:
+        state, to_start, left = "Upcoming", start - now, int(duration_min) * 60
+    elif now < end:
+        state, to_start, left = "Live", 0, end - now
+    else:
+        state, to_start, left = "Window Closed", 0, 0
+    return {"state": state, "revised_schedule": bool(revised),
+            "starts_at": datetime.fromtimestamp(start).isoformat(timespec="minutes"),
+            "ends_at": datetime.fromtimestamp(end).isoformat(timespec="minutes"),
+            "seconds_to_start": int(to_start), "seconds_left": int(left),
+            "countdown": countdown_parts(to_start)}
+
+def exam_sections(questions: list) -> dict:
+    mcq = [q for q in questions if q.get("type", "mcq") == "mcq"]
+    written = [q for q in questions if q.get("type") == "written"]
+    return {"mcq_count": len(mcq), "written_count": len(written),
+            "mcq_marks": sum(float(q.get("marks", 1)) for q in mcq),
+            "written_marks": sum(float(q.get("marks", 0)) for q in written),
+            "total_marks": sum(float(q.get("marks", 1 if q.get("type", "mcq") == "mcq" else 0)) for q in questions)}
+
+def sequential_admit_cards(status: str, roll: str | None, exam_at: str | None,
+                           mcq_done: bool = False, venue: str = "True North Online Assessment Portal") -> list:
+    """Admit cards unlock sequentially: MCQ at Exam stage, Written after the MCQ paper is submitted
+    (or once the candidate has moved past the Exam stage)."""
+    idx = PIPELINE.index(status) if status in PIPELINE else 0
+    mcq_unlocked = idx >= PIPELINE.index("Exam") and status != "Rejected"
+    written_unlocked = mcq_unlocked and (mcq_done or idx > PIPELINE.index("Exam"))
+    base = (roll or "TN-EXAM-0000").replace("TN-EXAM-", "")
+    return [
+        {"stage": "MCQ", "card_id": f"TN-ADM-MCQ-{base}", "unlocked": mcq_unlocked,
+         "state": "Ready to Download" if mcq_unlocked else "Locked — unlocks at Exam stage",
+         "roll": roll, "exam_at": exam_at, "venue": venue},
+        {"stage": "Written", "card_id": f"TN-ADM-WRT-{base}", "unlocked": written_unlocked,
+         "state": "Ready to Download" if written_unlocked else "Locked — unlocks after MCQ submission",
+         "roll": roll, "exam_at": exam_at, "venue": venue},
+    ]
+
+ATTEMPT_STATES = ["waiting", "live", "submitted", "auto-submitted"]
+def attempt_transition(current: str, event: str) -> str | None:
+    """Attempt state machine: waiting -> live -> submitted | auto-submitted."""
+    table = {("waiting", "unlock"): "live", ("waiting", "start"): "live",
+             ("live", "submit"): "submitted", ("live", "auto_submit"): "auto-submitted",
+             ("waiting", "auto_submit"): "auto-submitted"}
+    return table.get((current, event))
+
+def proctor_decision(leave_count: int, away_seconds: float = 0) -> dict:
+    """Screen-lock rule: first leave gets a 5-second warning; returning within 5s resumes,
+    staying away longer or leaving a second time auto-submits the single attempt."""
+    if leave_count >= 2:
+        return {"action": "auto_submit", "reason": "left exam screen a second time", "warning_seconds": 0}
+    if leave_count == 1 and away_seconds > 5:
+        return {"action": "auto_submit", "reason": "away from exam screen over 5 seconds", "warning_seconds": 0}
+    if leave_count == 1:
+        return {"action": "warn", "reason": "first leave — 5-second final warning", "warning_seconds": 5}
+    return {"action": "none", "reason": "", "warning_seconds": 0}
+
+def mcq_qualified(mcq_score, mcq_total, pass_marks=None) -> bool:
+    """Written portal unlocks only for MCQ-qualified candidates (default pass = 40% of MCQ total)."""
+    if mcq_score is None or not mcq_total: return False
+    threshold = float(pass_marks) if pass_marks is not None else 0.4 * float(mcq_total)
+    return float(mcq_score) >= threshold
+
+def selection_status(status: str, selection_only: bool = True, marks: dict | None = None) -> dict:
+    """Selection-Only Status: candidate sees selected / not selected / next stage.
+    Marks stay strictly confidential unless HR turns selection-only mode off."""
+    if status in ("Interview", "Offer", "Hired"):
+        out = {"selected": True, "result": "Selected", "next_stage": status}
+    elif status == "Rejected":
+        out = {"selected": False, "result": "Not Selected", "next_stage": None}
+    else:
+        out = {"selected": None, "result": "Under Review", "next_stage": next_status(status)}
+    out["selection_only"] = bool(selection_only)
+    if not selection_only and marks:
+        out["marks"] = marks
+    return out
+
+def google_oauth_config() -> dict:
+    cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    return {"configured": bool(cid), "provider": "google",
+            "note": ("Google sign-in is configured; credential verification runs through the OAuth adapter."
+                     if cid else
+                     "Google sign-in is not configured on this deployment. Set GOOGLE_CLIENT_ID "
+                     "(and GOOGLE_CLIENT_SECRET) in the environment and register the redirect URI in "
+                     "Google Cloud Console to enable it. Manual sign-in below works without it.")}
+
+def verify_hall_pin(pin: str, stored_hash: str | None) -> bool:
+    if not stored_hash: return False
+    return verify_password((pin or "").strip(), stored_hash)
+
 def leave_days(start: str, end: str) -> int:
     d1, d2 = date.fromisoformat(start), date.fromisoformat(end)
     if d2 < d1:
@@ -123,44 +269,63 @@ def normalize_mobile(m: str) -> str:
     if d and not d.startswith("0"): d = "0" + d
     return d
 
-# Profile strength: category -> (max points, [(field aliases, points, boost prompt)])
+# Profile strength exact weights: Personal 25 / Educational 20 / Work 20 / Training 10 / Social 15 / Career 10 = 100
 STRENGTH_RULES = {
-    "Personal": (20, [(("name", "full_name"), 6, "Add your full name as on your NID/passport"),
-                      (("phone", "mobile"), 6, "Add a mobile number HR can reach you on"),
-                      (("email",), 4, "Add your email address"),
-                      (("address", "district", "location"), 4, "Add your current address or district")]),
-    "Education": (20, [(("education", "degree"), 10, "Add your highest degree and institution"),
-                       (("result", "cgpa", "gpa"), 5, "Add your CGPA/result"),
-                       (("passing_year", "graduation_year"), 5, "Add your passing year")]),
-    "Work": (20, [(("experience", "work_experience"), 10, "Describe your work experience"),
-                  (("current_company", "employer"), 5, "Add your current/most recent employer"),
-                  (("designation", "current_role"), 5, "Add your current designation")]),
-    "Training": (15, [(("training", "certifications", "courses"), 9, "Add training or certifications"),
-                      (("skills",), 6, "List your key skills")]),
-    "Social": (10, [(("linkedin",), 5, "Add your LinkedIn profile link"),
-                    (("portfolio", "github", "website", "facebook"), 5, "Add a portfolio or social profile link")]),
-    "Career": (15, [(("expected_salary",), 5, "Add your expected salary"),
-                    (("joining", "availability", "notice_period"), 5, "Add your joining availability / notice period"),
-                    (("career_objective", "objective", "summary"), 5, "Add a short career objective")]),
+    "Personal": (25, [(("name", "full_name"), 7, "Add your full name as on your NID/passport", "Full name"),
+                      (("phone", "mobile"), 6, "Add a mobile number HR can reach you on", "Mobile number"),
+                      (("email",), 5, "Add your email address", "Email address"),
+                      (("address", "district", "location"), 4, "Add your current address or district", "Address / district"),
+                      (("photo", "photo_url"), 3, "Add a passport-size photo", "Passport photo")]),
+    "Educational": (20, [(("education", "degree"), 10, "Add your highest degree and institution", "Highest degree"),
+                         (("result", "cgpa", "gpa"), 5, "Add your CGPA/result", "Result / CGPA"),
+                         (("passing_year", "graduation_year"), 5, "Add your passing year", "Passing year")]),
+    "Work": (20, [(("experience", "work_experience"), 10, "Describe your work experience", "Work experience"),
+                  (("current_company", "employer"), 5, "Add your current/most recent employer", "Current employer"),
+                  (("designation", "current_role"), 5, "Add your current designation", "Designation")]),
+    "Training": (10, [(("training", "certifications", "courses"), 6, "Add training or certifications", "Training / certifications"),
+                      (("skills",), 4, "List your key skills", "Key skills")]),
+    "Social": (15, [(("linkedin",), 8, "Add your LinkedIn profile link", "LinkedIn profile"),
+                    (("portfolio", "github", "website", "facebook"), 7, "Add a portfolio or social profile link", "Portfolio / social link")]),
+    "Career": (10, [(("expected_salary",), 4, "Add your expected salary", "Expected salary"),
+                    (("joining", "availability", "notice_period"), 3, "Add your joining availability / notice period", "Joining availability"),
+                    (("career_objective", "objective", "summary"), 3, "Add a short career objective", "Career objective")]),
 }
 
 def profile_strength(profile: dict) -> dict:
-    """Application Profile Strength /100. Guidance only — never blocks applying."""
+    """Application Profile Strength /100 with per-category detail lines and Complete badges.
+    Guidance only — never blocks applying."""
     p = {str(k).lower(): v for k, v in (profile or {}).items()}
     categories, boosts, total = {}, [], 0
     for cat, (mx, rules) in STRENGTH_RULES.items():
-        got = 0
-        for aliases, pts, boost in rules:
-            if any(str(p.get(a, "")).strip() not in ("", "None", "0") for a in aliases):
-                got += pts
-            else:
-                boosts.append({"category": cat, "points": pts, "prompt": boost})
-        categories[cat] = {"score": got, "max": mx}
+        got, details = 0, []
+        for aliases, pts, boost, label in rules:
+            earned = any(str(p.get(a, "")).strip() not in ("", "None", "0") for a in aliases)
+            if earned: got += pts
+            else: boosts.append({"category": cat, "points": pts, "prompt": boost})
+            details.append({"label": label, "points": pts, "earned": earned,
+                            "detail": f"{label}: {pts if earned else 0}/{pts} pts"})
+        categories[cat] = {"score": got, "max": mx, "complete": got == mx, "details": details}
         total += got
     boosts.sort(key=lambda b: -b["points"])
     label = "Excellent" if total >= 85 else "Strong" if total >= 65 else "Growing" if total >= 40 else "Getting started"
     return {"score": total, "max": 100, "label": label, "categories": categories,
             "boosts": boosts, "blocks_applying": False}
+
+# Six numbered Master CV sections (pts badges match Profile Strength weights)
+CV_SECTIONS = [
+    {"n": 1, "key": "personal", "title": "Personal Information & Passport Photo", "points": 25, "mandatory": True,
+     "fields": ["name", "phone", "email", "address", "photo"]},
+    {"n": 2, "key": "educational", "title": "Educational Qualification", "points": 20, "mandatory": True,
+     "fields": ["education", "cgpa", "passing_year"]},
+    {"n": 3, "key": "work", "title": "Work Experiences", "points": 20, "mandatory": False,
+     "fields": ["experience", "current_company", "designation"]},
+    {"n": 4, "key": "training", "title": "Training & Certifications", "points": 10, "mandatory": False,
+     "fields": ["training", "skills"]},
+    {"n": 5, "key": "social", "title": "Social Media & Professional Profiles", "points": 15, "mandatory": False,
+     "fields": ["linkedin", "portfolio"]},
+    {"n": 6, "key": "career", "title": "Additional Details, Declaration & Signature", "points": 10, "mandatory": True,
+     "fields": ["expected_salary", "joining", "career_objective", "signature"]},
+]
 
 def appointment_letter(name, job, company, salary, joining):
     return (f"{company.upper()}\nAppointment Letter\n\nDear {name},\n\n"
@@ -215,10 +380,25 @@ TABLES = {
  "examiner_sessions": "token TEXT PRIMARY KEY, examiner_id INTEGER, created REAL",
  "examiner_marks": "id INTEGER PRIMARY KEY, attempt_id INTEGER, examiner_id INTEGER, marks REAL, remarks TEXT, created TEXT, UNIQUE(attempt_id, examiner_id)",
  "onboardings": "id INTEGER PRIMARY KEY, application_id INTEGER UNIQUE, token TEXT UNIQUE, status TEXT DEFAULT 'Invited', form TEXT DEFAULT '{}', submitted_at TEXT",
+ "proctor_events": "id INTEGER PRIMARY KEY, attempt_id INTEGER, application_id INTEGER, exam_id INTEGER, kind TEXT, detail TEXT, away_seconds REAL DEFAULT 0, leave_count INTEGER DEFAULT 0, created TEXT",
+ "exam_entry_sessions": "token TEXT PRIMARY KEY, checkin_id INTEGER, application_id INTEGER, exam_id INTEGER, attempt_id INTEGER, created REAL",
+ "employee_transfers": "id INTEGER PRIMARY KEY, employee_id INTEGER, from_company TEXT, from_department TEXT, from_designation TEXT, to_company TEXT, to_department TEXT, to_designation TEXT, effective_date TEXT, reason TEXT, approver TEXT, created TEXT",
 }
 # columns added after v0.1.0 — migrated in place for existing databases
-EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": "TEXT", "department": "TEXT"},
-                 "attempts": {"remarks": "TEXT"},
+EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": "TEXT", "department": "TEXT",
+                          "username": "TEXT", "must_change_password": "INTEGER DEFAULT 0", "master_cv": "TEXT DEFAULT '{}'",
+                          "mobile": "TEXT"},
+                 "attempts": {"remarks": "TEXT", "application_id": "INTEGER",
+                              "state": "TEXT DEFAULT 'live'", "leave_count": "INTEGER DEFAULT 0",
+                              "auto_reason": "TEXT"},
+                 "exams": {"starts_at": "TEXT", "venue": "TEXT", "hall_pin": "TEXT",
+                           "revised": "INTEGER DEFAULT 0", "company": "TEXT",
+                           "selection_only": "INTEGER DEFAULT 1", "pass_marks": "REAL"},
+                 "onboardings": {"offer_decision": "TEXT", "offer_decided_at": "TEXT"},
+                 "applications": {"cv_snapshot": "TEXT", "cv_locked": "INTEGER DEFAULT 1"},
+                 "checkins": {"roll_id": "TEXT", "full_name": "TEXT", "email": "TEXT",
+                              "declaration": "INTEGER DEFAULT 0", "hall_pin_verified": "INTEGER DEFAULT 0",
+                              "state": "TEXT DEFAULT 'waiting'"},
                  "companies": {"category": "TEXT"}}
 
 def init_db(seed: bool = True):
@@ -244,13 +424,17 @@ def seed_data(c):
         ("Demo Candidate", "candidate@example.com", "Candidate@123", "Candidate"),
     ]
     for n, e, p, r in users:
-        c.execute("INSERT INTO users(name,email,pw,role,profile) VALUES(?,?,?,?,?)",
-                  (n, e, hash_password(p), r, json.dumps({"phone": "01700000000", "skills": "Communication, Excel"})))
+        c.execute("INSERT INTO users(name,email,pw,role,profile,username) VALUES(?,?,?,?,?,?)",
+                  (n, e, hash_password(p), r, json.dumps({"phone": "01700000000", "skills": "Communication, Excel"}),
+                   e.split("@")[0]))
     for n, code, cat in [("True North Digital", "TND", "Digital Agency"), ("True North Media", "TNM", "Media & Content"),
                          ("NorthPay", "NP", "Fintech & Operations")]:
         c.execute("INSERT INTO companies(name,code,category) VALUES(?,?,?)", (n, code, cat))
     for n, co in [("Human Resources", "True North Digital"), ("Marketing", "True North Digital"),
-                  ("Technology", "True North Digital"), ("Sales", "True North Media"), ("Operations", "NorthPay")]:
+                  ("Technology", "True North Digital"), ("Sales", "True North Media"), ("Operations", "NorthPay"),
+                  ("Administration", "True North Digital"), ("Central Security", "True North Digital"),
+                  ("PR & IT Operations", "True North Digital"), ("Group Branding", "True North Media"),
+                  ("Central IT & Digital Infrastructure", "True North Digital")]:
         c.execute("INSERT INTO departments(name,company) VALUES(?,?)", (n, co))
     deadline = (date.today() + timedelta(days=21)).isoformat()
     jobs = [
@@ -275,8 +459,23 @@ def seed_data(c):
         {"type": "mcq", "q": "Best first step when a candidate misses an interview?", "options": ["Reject silently", "Contact and reschedule once", "Publish their name", "Ignore"], "answer": "Contact and reschedule once", "marks": 5},
         {"type": "written", "q": "Write a short paragraph: how would you improve candidate experience at True North Digital?", "marks": 10},
     ]
-    c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status) VALUES(?,?,?,?,?,'Published')",
-              ("HR Executive — Written + MCQ", 1, 30, "Set-A", json.dumps(qs)))
+    # exam windows: upcoming (waiting room), live, and a closed/revised one.
+    # Hall PINs are HR-issued per exam and stored hashed; demo PIN is in the README (sandbox only).
+    c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status,starts_at,venue,hall_pin,revised,company)"
+              " VALUES(?,?,?,?,?,'Published',?,?,?,?,?)",
+              ("HR Executive — Recruitment Examination", 1, 60, "Set-A", json.dumps(qs),
+               (datetime.now() + timedelta(hours=2)).isoformat(timespec="minutes"),
+               "True North Online Assessment Portal", hash_password("TN-HALL-2026"), 0, "True North Digital"))
+    c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status,starts_at,venue,hall_pin,revised,company)"
+              " VALUES(?,?,?,?,?,'Published',?,?,?,?,?)",
+              ("Digital Marketing Executive — Recruitment Examination", 2, 60, "Set-B", json.dumps(qs),
+               (datetime.now() - timedelta(minutes=10)).isoformat(timespec="minutes"),
+               "True North Online Assessment Portal", hash_password("TN-HALL-2026"), 0, "True North Digital"))
+    c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status,starts_at,venue,hall_pin,revised,company)"
+              " VALUES(?,?,?,?,?,'Published',?,?,?,?,?)",
+              ("Sales Executive — Recruitment Examination", 4, 30, "Set-A", json.dumps(qs[:3]),
+               (datetime.now() - timedelta(days=3)).isoformat(timespec="minutes"),
+               "True North Corporate Exam Hall, Dhaka", hash_password("TN-HALL-2026"), 1, "True North Media"))
     cand = c.execute("SELECT id FROM users WHERE email='candidate@example.com'").fetchone()[0]
     cv = {"name": "Demo Candidate", "phone": "01700000000", "email": "candidate@example.com",
           "address": "Dhaka", "education": "BBA, Example University", "cgpa": "3.50", "passing_year": "2024",
@@ -284,9 +483,11 @@ def seed_data(c):
           "training": "HR Analytics (online)", "skills": "Communication, Excel",
           "linkedin": "https://linkedin.example/demo", "expected_salary": 40000, "joining": "Immediate",
           "career_objective": "Grow into a central HR specialist."}
-    c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,roll,exam_at,created) VALUES(?,?,?,?,?,?,?,?)",
-              (make_application_id(1), 1, cand, "Exam", json.dumps(cv), make_roll(1),
-               (datetime.now() + timedelta(days=3)).isoformat(timespec="minutes"), now))
+    c.execute("UPDATE users SET master_cv=? WHERE id=?", (json.dumps(cv), cand))
+    c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,cv_snapshot,cv_locked,roll,exam_at,created)"
+              " VALUES(?,?,?,?,?,?,?,?,?,?)",
+              (make_application_id(1), 1, cand, "Exam", json.dumps(cv), json.dumps(cv), 1, make_roll(1),
+               (datetime.now() + timedelta(hours=2)).isoformat(timespec="minutes"), now))
     c.execute("INSERT INTO notices(title,body,audience,created) VALUES(?,?,?,?)",
               ("Welcome to True North Central HR", "All recruitment for True North companies now runs through this portal. Check your dashboard for admit cards and notices.", "All", now))
     emps = [("Demo Employee One", "emp1@example.com", "Marketing", "Executive", "True North Digital", 40000, 8000),
@@ -327,14 +528,37 @@ def find_application_by_code_mobile(c, code, mobile):
     return a if normalize_mobile(mobile) and normalize_mobile(mobile) in known else None
 
 def guest_payload(c, a):
-    cv = json.loads(a.get("cv") or "{}")
+    cv = json.loads(a.get("cv_snapshot") or a.get("cv") or "{}")
     chk = c.execute("SELECT * FROM checkins WHERE application_id=?", (a["id"],)).fetchone()
+    user = c.execute("SELECT master_cv FROM users WHERE id=?", (a["user_id"],)).fetchone()
+    master_cv = json.loads((user["master_cv"] if user else None) or "{}") or cv
+    my_apps = rows(c, "SELECT a.app_id, a.status, a.roll, a.exam_at, a.created, a.cv_locked,"
+                      " j.title job_title, j.company FROM applications a JOIN jobs j ON j.id=a.job_id"
+                      " WHERE a.user_id=? ORDER BY a.id DESC", (a["user_id"],))
+    circulars = filter_jobs(rows(c, "SELECT * FROM jobs ORDER BY id DESC"))
     return {"app_id": a["app_id"], "candidate": a["candidate"], "job_title": a["job_title"],
             "company": a["company"], "department": a["department"], "status": a["status"],
             "roll": a.get("roll"), "exam_at": a.get("exam_at"), "created": a.get("created"),
-            "pipeline": PIPELINE, "profile_strength": profile_strength({**cv, "email": a["email"]}),
-            "checkin": dict(chk) if chk else None,
-            "notices": rows(c, "SELECT * FROM notices ORDER BY id DESC LIMIT 10")}
+            "pipeline": PIPELINE,
+            "profile_strength": profile_strength({**master_cv, "email": a["email"]}),
+            "checkin": dict(chk) if chk else None, "admit_cards": admit_cards_for(c, a),
+            "notices": rows(c, "SELECT * FROM notices ORDER BY id DESC LIMIT 10"),
+            "profile_header": {"name": a["candidate"], "photo": master_cv.get("photo", ""),
+                               "account_type": "Guest Candidate Account", "login_email": a["email"],
+                               "conversion_note": "On employment confirmation your Guest credentials "
+                               "automatically convert to a Regular Employee Hub login, with a password "
+                               "change option."},
+            "tabs": {"applications": {"label": "My Applications & Shortlisting", "count": len(my_apps),
+                                      "items": my_apps},
+                     "circulars": {"label": "Upcoming & Open Circulars", "count": len(circulars),
+                                   "items": circulars},
+                     "master_cv": {"label": "My Master CV (For Future Posts)", "cv": master_cv,
+                                   "sections": CV_SECTIONS}},
+            "cv_snapshot": cv, "cv_locked": True,
+            "cv_lock_note": "Submitted post CV is permanently locked (snapshot per application) and "
+                            "cannot be edited after submission. Master CV edits apply to future posts only.",
+            "live_updates": "Live updates: shortlisting, exam and viva notices are dispatched to your "
+                            "email + SMS and appear here on Refresh Status."}
 
 def written_status(c, a):
     out = []
@@ -345,11 +569,74 @@ def written_status(c, a):
             em = c.execute("SELECT marks, remarks FROM examiner_marks WHERE attempt_id=? ORDER BY id DESC",
                            (t["id"],)).fetchone()
             if em: marks, remarks = em["marks"], em["remarks"]
-        out.append({"exam": t["exam"], "status": "Evaluated" if marks is not None else
-                    ("Submitted — awaiting evaluation" if t["status"] == "Submitted" else t["status"]),
-                    "mcq_score": t.get("mcq_score"), "mcq_total": t.get("mcq_total"),
-                    "written_marks": marks, "remarks": remarks, "submitted": t.get("submitted")})
+        exam_row = c.execute("SELECT selection_only FROM exams WHERE id=?", (t["exam_id"],)).fetchone()
+        sel_only = bool(exam_row["selection_only"]) if exam_row and exam_row["selection_only"] is not None else True
+        entry = {"exam": t["exam"], "status": "Evaluated" if marks is not None else
+                 ("Submitted — awaiting evaluation" if t["status"] == "Submitted" else t["status"]),
+                 "submitted": t.get("submitted"), "selection_only": sel_only,
+                 "selection": selection_status(a["status"], sel_only)}
+        if not sel_only:  # marks are confidential in selection-only mode
+            entry.update({"mcq_score": t.get("mcq_score"), "mcq_total": t.get("mcq_total"),
+                          "written_marks": marks, "remarks": remarks})
+        out.append(entry)
     return out
+
+def exam_window_payload(c, e):
+    questions = json.loads(e.get("questions") or "[]")
+    win = exam_window_state(e.get("starts_at"), e["duration_min"], revised=bool(e.get("revised")))
+    job = c.execute("SELECT title, company FROM jobs WHERE id=?", (e["job_id"],)).fetchone() if e.get("job_id") else None
+    return {"id": e["id"], "title": e["title"], "job_id": e.get("job_id"),
+            "job_title": job["title"] if job else None,
+            "company": e.get("company") or (job["company"] if job else None),
+            "duration_min": e["duration_min"], "set_name": e.get("set_name"), "status": e["status"],
+            "venue": e.get("venue") or "True North Online Assessment Portal",
+            "sections": exam_sections(questions), **win,
+            "instructions": EXAM_INSTRUCTIONS}
+
+def admit_cards_for(c, a):
+    done = c.execute("SELECT COUNT(*) FROM attempts WHERE user_id=? AND status='Submitted'",
+                     (a["user_id"],)).fetchone()[0] > 0
+    return sequential_admit_cards(a["status"], a.get("roll"), a.get("exam_at"), mcq_done=done)
+
+def admit_card_html(a, card):
+    return f"""<!doctype html><html><head><title>{card['stage']} Admit Card — {card['card_id']}</title>
+<style>body{{font-family:system-ui;margin:40px;color:#0a1f44}}.card{{border:2px dashed #c9a227;border-radius:14px;padding:24px;max-width:560px}}
+h1{{font-size:20px}}@media print{{button{{display:none}}}}</style></head><body><div class="card">
+<h1>True North Central HR — {card['stage']} Admit Card</h1>
+<p>Card ID: <b>{card['card_id']}</b><br>Candidate: <b>{a['candidate']}</b><br>
+Application: {a['app_id']} · Roll: {a.get('roll') or '—'}<br>Post: {a['job_title']} · {a['company']}<br>
+Exam: {a.get('exam_at') or 'To be announced'}<br>Venue: {card['venue']}</p>
+<p>Instructions: check in with your Exam Hall PIN before the start, one attempt only,
+strict screen-lock proctoring applies, submit before the shared timer ends.</p>
+<p>Sandbox demo admit card — fictional data.</p></div><button onclick="print()">Print / Save PDF</button></body></html>"""
+
+def find_application_by_roll_mobile(c, roll, mobile):
+    r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
+                  " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"
+                  " WHERE UPPER(a.roll)=UPPER(?)", ((roll or "").strip(),)).fetchone()
+    if not r: return None
+    a = dict(r); cv = json.loads(a.get("cv") or "{}"); prof = json.loads(a.get("profile") or "{}")
+    known = {normalize_mobile(cv.get("phone", "")), normalize_mobile(prof.get("phone", ""))}
+    return a if normalize_mobile(mobile) and normalize_mobile(mobile) in known else None
+
+def entry_session(c, token):
+    if not token: return None
+    r = c.execute("SELECT * FROM exam_entry_sessions WHERE token=?", (token,)).fetchone()
+    return dict(r) if r else None
+
+def waiting_payload(c, sess):
+    exam = dict(c.execute("SELECT * FROM exams WHERE id=?", (sess["exam_id"],)).fetchone())
+    att = dict(c.execute("SELECT * FROM attempts WHERE id=?", (sess["attempt_id"],)).fetchone())
+    win = exam_window_state(exam.get("starts_at"), exam["duration_min"], revised=bool(exam.get("revised")))
+    state = att.get("state") or "live"
+    if state == "waiting" and win["state"] == "Live":
+        state = attempt_transition(state, "unlock") or state
+        c.execute("UPDATE attempts SET state=?, started=? WHERE id=?",
+                  (state, parse_dt(exam.get("starts_at")) or time.time(), att["id"]))
+        c.execute("UPDATE checkins SET state='live' WHERE id=?", (sess["checkin_id"],)); c.commit()
+    return {"attempt_id": att["id"], "attempt_state": state, "window": exam_window_payload(c, exam),
+            "paper_unlocked": state == "live", "leave_count": att.get("leave_count") or 0,
+            "instructions": EXAM_INSTRUCTIONS}
 
 def public_user(u):
     return {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"],
@@ -425,9 +712,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Email already registered"}, 409)
             return self._login(c, cur.lastrowid)
         if path == "/api/auth/login" and method == "POST":
-            r = c.execute("SELECT * FROM users WHERE email=?", (data.get("email", "").lower(),)).fetchone()
+            ident = (data.get("email") or data.get("username") or data.get("identifier") or "").strip().lower()
+            r = c.execute("SELECT * FROM users WHERE lower(email)=? OR lower(username)=?"
+                          " OR lower(substr(email,1,instr(email,'@')-1))=?",
+                          (ident, ident, ident)).fetchone()
             if not r or not verify_password(data.get("password", ""), r["pw"]):
-                return self.send_json({"error": "Invalid email or password"}, 401)
+                return self.send_json({"error": "Invalid email/username or password"}, 401)
             if (r["status"] or "Active") != "Active":
                 return self.send_json({"error": "Account awaiting Super Admin activation"}, 403)
             return self._login(c, r["id"])
@@ -487,13 +777,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "Already applied to this job"}, 409)
             seq = c.execute("SELECT COUNT(*) FROM applications").fetchone()[0] + 1
             app_id = make_application_id(seq)
-            c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,created) VALUES(?,?,?,'Applied',?,?)",
-                      (app_id, job["id"], u["id"], json.dumps(data.get("cv", {})),
+            master = json.loads(u.get("master_cv") or "{}")
+            snapshot = {**master, **(data.get("cv") or {})}  # submitted post CV snapshot — permanently locked
+            c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,cv_snapshot,cv_locked,created)"
+                      " VALUES(?,?,?,'Applied',?,?,1,?)",
+                      (app_id, job["id"], u["id"], json.dumps(snapshot), json.dumps(snapshot),
                        datetime.now().isoformat(timespec="seconds")))
             audit(c, u["email"], "application.create", app_id); c.commit()
             # strength is guidance only — a low score never blocks applying
             return self.send_json({"app_id": app_id, "status": "Applied",
-                                   "profile_strength": profile_strength(data.get("cv", {}))})
+                                   "profile_strength": profile_strength(snapshot), "cv_locked": True})
         if path == "/api/my/applications":
             u = self.require(c)
             if not u: return
@@ -532,15 +825,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_text(to_csv(apps, ["app_id","candidate","email","job","status","roll","created"]), "text/csv")
         # exams
         if path == "/api/exams" and method == "GET":
-            exams = rows(c, "SELECT id,title,job_id,duration_min,set_name,status FROM exams ORDER BY id DESC")
-            return self.send_json(exams)
+            return self.send_json([exam_window_payload(c, e) for e in
+                                   rows(c, "SELECT * FROM exams WHERE status='Published' ORDER BY id DESC")])
+        if path == "/api/exam-windows" and method == "GET":
+            return self.send_json([exam_window_payload(c, e) for e in
+                                   rows(c, "SELECT * FROM exams WHERE status='Published' ORDER BY starts_at")])
+        m = re.match(r"^/api/exam-windows/(\d+)$", path)
+        if m and method == "GET":
+            e = c.execute("SELECT * FROM exams WHERE id=?", (m.group(1),)).fetchone()
+            if not e: return self.send_json({"error": "Exam window not found"}, 404)
+            return self.send_json(exam_window_payload(c, dict(e)))
         if path == "/api/exams" and method == "POST":
             u = self.require(c, HR)
             if not u: return
-            cur = c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status) VALUES(?,?,?,?,?,?)",
+            cur = c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status,starts_at,venue,hall_pin,revised,company,selection_only,pass_marks)"
+                            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (data["title"], data.get("job_id"), int(data.get("duration_min", 30)),
                              data.get("set_name", "Set-A"), json.dumps(data.get("questions", [])),
-                             data.get("status", "Published")))
+                             data.get("status", "Published"), data.get("starts_at"),
+                             data.get("venue", "True North Online Assessment Portal"),
+                             hash_password(data["hall_pin"]) if data.get("hall_pin") else None,
+                             1 if data.get("revised") else 0, data.get("company"),
+                             0 if data.get("selection_only") is False else 1,
+                             data.get("pass_marks")))
             audit(c, u["email"], "exam.create", data["title"]); c.commit()
             return self.send_json({"id": cur.lastrowid})
         m = re.match(r"^/api/exams/(\d+)/(start|submit)$", path)
@@ -557,16 +864,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"attempt_id": cur.lastrowid, "duration_min": exam["duration_min"],
                                        "questions": safe, "note": "Proctoring-lite: tab switches are counted; stay in fullscreen."})
             att = c.execute("SELECT * FROM attempts WHERE id=? AND user_id=?", (data.get("attempt_id"), u["id"])).fetchone()
+            if not att and data.get("entry_token"):
+                sess = entry_session(c, data["entry_token"])
+                if sess:
+                    att = c.execute("SELECT * FROM attempts WHERE id=?", (sess["attempt_id"],)).fetchone()
             if not att: return self.send_json({"error": "Attempt not found"}, 404)
+            att = dict(att)
             if att["status"] == "Submitted": return self.send_json({"error": "Already submitted"}, 409)
             late = exam_expired(att["started"], exam["duration_min"])
             answers = data.get("answers", {})
             got, total = score_mcq(questions, answers)
-            c.execute("UPDATE attempts SET answers=?, mcq_score=?, mcq_total=?, tab_switches=?, submitted=?, status='Submitted' WHERE id=?",
+            auto = bool(data.get("auto")) or late
+            new_state = attempt_transition(att.get("state") or "live",
+                                           "auto_submit" if auto else "submit") or "submitted"
+            c.execute("UPDATE attempts SET answers=?, mcq_score=?, mcq_total=?, tab_switches=?, submitted=?,"
+                      " status='Submitted', state=?, auto_reason=? WHERE id=?",
                       (json.dumps(answers), got, total, int(data.get("tab_switches", 0)),
-                       datetime.now().isoformat(timespec="seconds"), att["id"])); c.commit()
-            return self.send_json({"mcq_score": got, "mcq_total": total, "auto_submitted": late,
-                                   "written": "Pending HR marking"})
+                       datetime.now().isoformat(timespec="seconds"), new_state,
+                       data.get("auto_reason") or ("timer expired" if late else None), att["id"])); c.commit()
+            return self.send_json({"mcq_score": got, "mcq_total": total, "auto_submitted": auto,
+                                   "attempt_state": new_state, "written": "Pending HR marking"})
         if path == "/api/admin/attempts":
             u = self.require(c, HR)
             if not u: return
@@ -858,27 +1175,32 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/onboarding/invite" and method == "POST":
             u = self.require(c, HR)
             if not u: return
-            tok = secrets.token_urlsafe(24)
+            tok = "TN-ONB-" + secrets.token_hex(4).upper()
             c.execute("INSERT INTO onboardings(application_id,token) VALUES(?,?)"
                       " ON CONFLICT(application_id) DO UPDATE SET token=excluded.token",
                       (data["application_id"], tok))
             audit(c, u["email"], "onboarding.invite", str(data["application_id"])); c.commit()
             return self.send_json({"token": tok, "note": "Share this onboarding token with the appointee only."})
-        if path in ("/api/joining/access", "/api/joining/submit") and method == "POST":
+        if path in ("/api/joining/access", "/api/joining/submit", "/api/joining/offer-decision",
+                    "/api/joining/appointment-letter") and method == "POST":
             a, ob = None, None
             if data.get("token"):
-                ob = c.execute("SELECT * FROM onboardings WHERE token=?", (data["token"],)).fetchone()
+                ob = c.execute("SELECT * FROM onboardings WHERE UPPER(token)=UPPER(?)",
+                               (str(data["token"]).strip(),)).fetchone()
                 if ob:
                     a = dict(c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
                                        " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id WHERE a.id=?",
                                        (ob["application_id"],)).fetchone())
+                    # token + registered mobile must both match
+                    if not find_application_by_code_mobile(c, a["app_id"], data.get("mobile")):
+                        return self.send_json({"error": "Onboarding token or registered mobile does not match"}, 401)
             else:
                 a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
                 if a:
                     ob = c.execute("SELECT * FROM onboardings WHERE application_id=?", (a["id"],)).fetchone()
                     if not ob:
                         c.execute("INSERT INTO onboardings(application_id,token) VALUES(?,?)",
-                                  (a["id"], secrets.token_urlsafe(24))); c.commit()
+                                  (a["id"], "TN-ONB-" + secrets.token_hex(4).upper())); c.commit()
                         ob = c.execute("SELECT * FROM onboardings WHERE application_id=?", (a["id"],)).fetchone()
             if not a: return self.send_json({"error": "Application Code/mobile or onboarding token does not match"}, 401)
             offer = c.execute("SELECT * FROM offers WHERE application_id=? ORDER BY id DESC", (a["id"],)).fetchone()
@@ -889,9 +1211,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"app_id": a["app_id"], "candidate": a["candidate"],
                                        "job_title": a["job_title"], "company": a["company"],
                                        "status": a["status"], "appointment_letter": letter,
+                                       "letter_approved": bool(offer),
+                                       "offer_decision": ob["offer_decision"],
+                                       "offer_decided_at": ob["offer_decided_at"],
                                        "onboarding_status": ob["status"],
                                        "form": json.loads(ob["form"] or "{}"),
                                        "checklist": ["nid", "photo", "education_certificate"]})
+            if path == "/api/joining/appointment-letter":
+                if not offer:
+                    return self.send_json({"error": "Appointment letter is available after HR approves your offer"}, 403)
+                return self.send_text(f"""<!doctype html><html><head><title>Appointment Letter — {a['app_id']}</title>
+<style>body{{font-family:Georgia,serif;margin:40px;color:#0a1f44}}pre{{white-space:pre-wrap;font-size:16px}}
+@media print{{button{{display:none}}}}</style></head><body><pre>{letter}</pre>
+<button onclick="print()">Download / Print</button></body></html>""")
+            if path == "/api/joining/offer-decision":
+                decision = str(data.get("decision", "")).lower()
+                if decision not in ("accept", "decline"):
+                    return self.send_json({"error": "Decision must be accept or decline"}, 400)
+                if ob["offer_decision"]:
+                    return self.send_json({"error": "Offer decision already recorded",
+                                           "offer_decision": ob["offer_decision"],
+                                           "offer_decided_at": ob["offer_decided_at"]}, 409)
+                decided_at = datetime.now().isoformat(timespec="seconds")
+                c.execute("UPDATE onboardings SET offer_decision=?, offer_decided_at=?, status=? WHERE id=?",
+                          (decision, decided_at,
+                           "Offer Accepted" if decision == "accept" else "Offer Declined", ob["id"]))
+                if decision == "accept" and a["status"] in ("Offer", "Interview", "Exam"):
+                    c.execute("UPDATE applications SET status='Hired' WHERE id=?", (a["id"],))
+                if decision == "decline" and a["status"] != "Hired":
+                    c.execute("UPDATE applications SET status='Rejected' WHERE id=?", (a["id"],))
+                audit(c, a["app_id"], "offer." + decision, decided_at); c.commit()
+                return self.send_json({"ok": True, "offer_decision": decision,
+                                       "offer_decided_at": decided_at,
+                                       "onboarding_status": "Offer Accepted" if decision == "accept" else "Offer Declined"})
             form = data.get("form", {})
             complete, missing = onboarding_complete(form)
             status = "Submitted" if complete else "In Progress"
@@ -900,6 +1252,348 @@ class Handler(BaseHTTPRequestHandler):
                        datetime.now().isoformat(timespec="seconds") if complete else ob["submitted_at"], ob["id"]))
             audit(c, a["app_id"], "onboarding.submit", status); c.commit()
             return self.send_json({"ok": True, "onboarding_status": status, "missing": missing})
+        # ----- exam portal: waiting room, hall-PIN entry, proctoring (v0.3) -----
+        if path == "/api/exam/entry" and method == "POST":
+            exam = c.execute("SELECT * FROM exams WHERE id=?", (data.get("exam_id"),)).fetchone()
+            if not exam: return self.send_json({"error": "Exam not found"}, 404)
+            exam = dict(exam)
+            if not data.get("declaration"):
+                return self.send_json({"error": "Please accept the one-attempt declaration to check in"}, 400)
+            if not verify_hall_pin(data.get("hall_pin", ""), exam.get("hall_pin")):
+                audit(c, "exam-entry", "exam.pin_rejected", f"exam {exam['id']}"); c.commit()
+                return self.send_json({"error": "Incorrect Exam Hall PIN. Use the PIN issued by HR for this exam."}, 401)
+            a = None
+            if data.get("roll_id") or data.get("roll"):
+                a = find_application_by_roll_mobile(c, data.get("roll_id") or data.get("roll"), data.get("mobile"))
+            if not a:
+                a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a:
+                return self.send_json({"error": "Roll ID/Application Code or mobile does not match our records"}, 401)
+            if data.get("email") and data["email"].strip().lower() != (a["email"] or "").lower():
+                return self.send_json({"error": "Email does not match the application record"}, 401)
+            if not str(data.get("full_name", "")).strip():
+                return self.send_json({"error": "Full name is required"}, 400)
+            win = exam_window_state(exam.get("starts_at"), exam["duration_min"], revised=bool(exam.get("revised")))
+            if win["state"] == "Window Closed":
+                return self.send_json({"error": "This exam window is closed", "window": exam_window_payload(c, exam)}, 403)
+            existing_att = c.execute("SELECT * FROM attempts WHERE application_id=? AND exam_id=? ORDER BY id DESC",
+                                     (a["id"], exam["id"])).fetchone()
+            if existing_att and existing_att["status"] == "Submitted":
+                return self.send_json({"error": "Single attempt already used — this exam allows one attempt only",
+                                       "attempt_state": dict(existing_att).get("state")}, 409)
+            now_iso = datetime.now().isoformat(timespec="seconds")
+            chk = c.execute("SELECT * FROM checkins WHERE application_id=?", (a["id"],)).fetchone()
+            if chk:
+                c.execute("UPDATE checkins SET exam_id=?, roll_id=?, full_name=?, email=?, declaration=1,"
+                          " hall_pin_verified=1, state=? WHERE id=?",
+                          (exam["id"], a.get("roll"), data["full_name"], data.get("email", a["email"]),
+                           "live" if win["state"] == "Live" else "waiting", chk["id"]))
+                checkin_id, checked_at = chk["id"], chk["checked_at"]
+            else:
+                cur = c.execute("INSERT INTO checkins(application_id,exam_id,checked_at,roll_id,full_name,email,"
+                                "declaration,hall_pin_verified,state) VALUES(?,?,?,?,?,?,1,1,?)",
+                                (a["id"], exam["id"], now_iso, a.get("roll"), data["full_name"],
+                                 data.get("email", a["email"]), "live" if win["state"] == "Live" else "waiting"))
+                checkin_id, checked_at = cur.lastrowid, now_iso
+            if existing_att:
+                attempt_id = existing_att["id"]
+            else:
+                state0 = "live" if win["state"] == "Live" else "waiting"
+                cur = c.execute("INSERT INTO attempts(exam_id,user_id,application_id,started,state) VALUES(?,?,?,?,?)",
+                                (exam["id"], a["user_id"], a["id"],
+                                 parse_dt(exam.get("starts_at")) or time.time(), state0))
+                attempt_id = cur.lastrowid
+            tok = secrets.token_urlsafe(32)
+            c.execute("INSERT INTO exam_entry_sessions(token,checkin_id,application_id,exam_id,attempt_id,created)"
+                      " VALUES(?,?,?,?,?,?)", (tok, checkin_id, a["id"], exam["id"], attempt_id, time.time()))
+            audit(c, a["app_id"], "exam.entry", f"exam {exam['id']} pin verified"); c.commit()
+            sess = entry_session(c, tok)
+            return self.send_json({"entry_token": tok, "checked_at": checked_at, "app_id": a["app_id"],
+                                   "roll": a.get("roll"), **waiting_payload(c, sess)})
+        if path == "/api/exam/waiting-room":
+            sess = entry_session(c, qs.get("entry_token") or
+                                 self.headers.get("Authorization", "").replace("Bearer ", ""))
+            if not sess: return self.send_json({"error": "Exam entry session required"}, 401)
+            return self.send_json(waiting_payload(c, sess))
+        if path == "/api/exam/paper" and method == "POST":
+            sess = entry_session(c, data.get("entry_token"))
+            if not sess: return self.send_json({"error": "Exam entry session required"}, 401)
+            payload = waiting_payload(c, sess)
+            if payload["attempt_state"] in ("submitted", "auto-submitted"):
+                return self.send_json({"error": "Single attempt already submitted", **payload}, 409)
+            if not payload["paper_unlocked"]:
+                return self.send_json({"error": "Paper unlocks automatically at the scheduled start",
+                                       **payload}, 403)
+            exam = dict(c.execute("SELECT * FROM exams WHERE id=?", (sess["exam_id"],)).fetchone())
+            questions = json.loads(exam["questions"])
+            safe = [{k: v for k, v in q.items() if k != "answer"} for q in questions]
+            return self.send_json({**payload, "questions": safe,
+                                   "seconds_left": payload["window"]["seconds_left"],
+                                   "shared_timer": True,
+                                   "note": "One shared timer covers Section A (MCQ) + Section B (Written). "
+                                           "Strict screen-lock proctoring is active."})
+        if path == "/api/exam/proctor-event" and method == "POST":
+            sess = entry_session(c, data.get("entry_token"))
+            if not sess: return self.send_json({"error": "Exam entry session required"}, 401)
+            att = dict(c.execute("SELECT * FROM attempts WHERE id=?", (sess["attempt_id"],)).fetchone())
+            kind = str(data.get("kind", "event"))[:40]
+            away = float(data.get("away_seconds", 0) or 0)
+            leave_count = att.get("leave_count") or 0
+            if kind in ("leave", "visibility_hidden", "blur", "fullscreen_exit"):
+                leave_count += 1
+            decision = proctor_decision(leave_count, away)
+            c.execute("INSERT INTO proctor_events(attempt_id,application_id,exam_id,kind,detail,away_seconds,"
+                      "leave_count,created) VALUES(?,?,?,?,?,?,?,?)",
+                      (att["id"], sess["application_id"], sess["exam_id"], kind,
+                       str(data.get("detail", ""))[:200], away, leave_count,
+                       datetime.now().isoformat(timespec="seconds")))
+            c.execute("UPDATE attempts SET leave_count=?, tab_switches=? WHERE id=?",
+                      (leave_count, leave_count, att["id"]))
+            result = {"logged": True, "leave_count": leave_count, **decision}
+            if decision["action"] == "auto_submit" and att["status"] != "Submitted":
+                exam = dict(c.execute("SELECT * FROM exams WHERE id=?", (sess["exam_id"],)).fetchone())
+                answers = data.get("answers", {})
+                got, total = score_mcq(json.loads(exam["questions"]), answers)
+                c.execute("UPDATE attempts SET answers=?, mcq_score=?, mcq_total=?, submitted=?,"
+                          " status='Submitted', state='auto-submitted', auto_reason=? WHERE id=?",
+                          (json.dumps(answers), got, total,
+                           datetime.now().isoformat(timespec="seconds"), decision["reason"], att["id"]))
+                audit(c, str(sess["application_id"]), "exam.auto_submit", decision["reason"])
+                result.update({"auto_submitted": True, "mcq_score": got, "mcq_total": total,
+                               "attempt_state": "auto-submitted"})
+            c.commit()
+            return self.send_json(result)
+        if path == "/api/admin/exam-checkins":
+            u = self.require(c, HR)
+            if not u: return
+            return self.send_json(rows(c, "SELECT ch.*, a.app_id, u.name candidate, e.title exam FROM checkins ch"
+                                          " JOIN applications a ON a.id=ch.application_id"
+                                          " JOIN users u ON u.id=a.user_id"
+                                          " LEFT JOIN exams e ON e.id=ch.exam_id ORDER BY ch.id DESC"))
+        if path == "/api/admin/proctor-events":
+            u = self.require(c, HR)
+            if not u: return
+            return self.send_json(rows(c, "SELECT p.*, a.app_id, u.name candidate, e.title exam"
+                                          " FROM proctor_events p"
+                                          " LEFT JOIN applications a ON a.id=p.application_id"
+                                          " LEFT JOIN users u ON u.id=a.user_id"
+                                          " LEFT JOIN exams e ON e.id=p.exam_id ORDER BY p.id DESC LIMIT 300"))
+        m = re.match(r"^/api/admin/exams/(\d+)/(hall-pin|selection-mode)$", path)
+        if m and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            if m.group(2) == "hall-pin":
+                if len(str(data.get("hall_pin", ""))) < 4:
+                    return self.send_json({"error": "Hall PIN must be at least 4 characters"}, 400)
+                c.execute("UPDATE exams SET hall_pin=? WHERE id=?",
+                          (hash_password(str(data["hall_pin"]).strip()), m.group(1)))
+                audit(c, u["email"], "exam.hall_pin_set", m.group(1))
+            else:
+                c.execute("UPDATE exams SET selection_only=?, pass_marks=COALESCE(?,pass_marks) WHERE id=?",
+                          (1 if data.get("selection_only", True) else 0, data.get("pass_marks"), m.group(1)))
+                audit(c, u["email"], "exam.selection_mode", m.group(1))
+            c.commit()
+            return self.send_json({"ok": True})
+        # ----- sequential admit cards -----
+        if path == "/api/my/admit-cards":
+            u = self.require(c)
+            if not u: return
+            out = []
+            for a in rows(c, "SELECT a.*, j.title job_title, j.company FROM applications a"
+                             " JOIN jobs j ON j.id=a.job_id WHERE a.user_id=? ORDER BY a.id DESC", (u["id"],)):
+                out.append({"app_id": a["app_id"], "job_title": a["job_title"], "status": a["status"],
+                            "admit_cards": admit_cards_for(c, {**a, "user_id": u["id"]})})
+            return self.send_json(out)
+        if path == "/api/guest/admit-cards" and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            return self.send_json({"app_id": a["app_id"], "status": a["status"],
+                                   "admit_cards": admit_cards_for(c, a),
+                                   "note": "Admit cards unlock sequentially as you qualify each stage."})
+        if path == "/api/guest/admit-card-print" and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            stage = str(data.get("stage", "MCQ")).title()
+            card = next((x for x in admit_cards_for(c, a) if x["stage"].lower() == stage.lower()), None)
+            if not card: return self.send_json({"error": "Unknown admit card stage"}, 400)
+            if not card["unlocked"]:
+                return self.send_json({"error": card["state"], "admit_card": card}, 403)
+            return self.send_text(admit_card_html(a, card))
+        # ----- written portal gate + selection-only status -----
+        if path in ("/api/guest/written-portal", "/api/guest/selection-status") and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            att = c.execute("SELECT t.*, e.selection_only, e.pass_marks, e.starts_at, e.duration_min, e.title exam"
+                            " FROM attempts t JOIN exams e ON e.id=t.exam_id"
+                            " WHERE t.user_id=? AND t.status='Submitted' ORDER BY t.id DESC",
+                            (a["user_id"],)).fetchone()
+            sel_only = bool(att["selection_only"]) if att and att["selection_only"] is not None else True
+            marks = ({"mcq_score": att["mcq_score"], "mcq_total": att["mcq_total"],
+                      "written_marks": att["written_marks"]} if att else None)
+            sel = selection_status(a["status"], sel_only, marks)
+            if path == "/api/guest/selection-status":
+                return self.send_json({"app_id": a["app_id"], "status": a["status"], "selection": sel})
+            qualified = bool(att) and mcq_qualified(att["mcq_score"], att["mcq_total"], att["pass_marks"])
+            win = (exam_window_state(att["starts_at"], att["duration_min"]) if att else None)
+            return self.send_json({"app_id": a["app_id"], "written_portal_unlocked": qualified,
+                                   "gate": ("MCQ qualified — written portal unlocked" if qualified else
+                                            "Written portal unlocks only for MCQ-qualified candidates"),
+                                   "countdown": win["countdown"] if win else None,
+                                   "window_state": win["state"] if win else None,
+                                   "selection": sel})
+        # ----- staff authentication: unified + Google adapter + initial password -----
+        if path == "/api/auth/google/config":
+            return self.send_json(google_oauth_config())
+        if path == "/api/auth/google" and method == "POST":
+            cfg = google_oauth_config()
+            if not cfg["configured"]:
+                return self.send_json({"error": "Google sign-in is not configured on this deployment",
+                                       **cfg}, 501)
+            return self.send_json({"error": "Google credential verification adapter is configured via "
+                                            "GOOGLE_CLIENT_ID but token verification must be wired to your "
+                                            "Google Cloud project before production use", **cfg}, 501)
+        if path == "/api/auth/unified-login" and method == "POST":
+            ident = (data.get("identifier") or data.get("email") or data.get("username") or "").strip()
+            pw = data.get("password", "")
+            r = c.execute("SELECT * FROM users WHERE lower(email)=? OR lower(username)=?"
+                          " OR lower(substr(email,1,instr(email,'@')-1))=?",
+                          (ident.lower(), ident.lower(), ident.lower())).fetchone()
+            if r and verify_password(pw, r["pw"]):
+                if (r["status"] or "Active") != "Active":
+                    return self.send_json({"error": "Account awaiting Super Admin activation"}, 403)
+                tok = secrets.token_urlsafe(32)
+                c.execute("INSERT INTO sessions(token,user_id,created) VALUES(?,?,?)", (tok, r["id"], time.time()))
+                c.commit()
+                return self.send_json({"kind": "staff", "token": tok, "user": public_user(dict(r)),
+                                       "must_change_password": bool(r["must_change_password"])})
+            for table, sess_table, col, kind in (("panelists", "panel_sessions", "panelist_id", "viva_panelist"),
+                                                 ("examiners", "examiner_sessions", "examiner_id", "written_examiner")):
+                g = c.execute(f"SELECT * FROM {table} WHERE UPPER(code)=UPPER(?)", (ident,)).fetchone()
+                if g and verify_password(pw, g["passcode"]):
+                    tok = secrets.token_urlsafe(32)
+                    c.execute(f"INSERT INTO {sess_table}(token,{col},created) VALUES(?,?,?)",
+                              (tok, g["id"], time.time())); c.commit()
+                    return self.send_json({"kind": kind, "token": tok,
+                                           "user": {"code": g["code"], "name": g["name"]}})
+            return self.send_json({"error": "Invalid User ID/email or password"}, 401)
+        if path == "/api/auth/change-password" and method == "POST":
+            u = self.require(c)
+            if not u: return
+            if not verify_password(data.get("current_password", ""), u["pw"]):
+                return self.send_json({"error": "Current password does not match"}, 401)
+            if len(data.get("new_password", "")) < 8:
+                return self.send_json({"error": "New password must be 8+ characters"}, 400)
+            c.execute("UPDATE users SET pw=?, must_change_password=0 WHERE id=?",
+                      (hash_password(data["new_password"]), u["id"]))
+            audit(c, u["email"], "auth.change_password", ""); c.commit()
+            return self.send_json({"ok": True, "must_change_password": False})
+        if path == "/api/admin/staff-accounts" and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            mobile = normalize_mobile(data.get("mobile", ""))
+            if not valid_email(data.get("email", "")) or len(mobile) < 11 or not data.get("name"):
+                return self.send_json({"error": "Name, valid email and registered mobile required"}, 400)
+            role = data.get("role", "Employee")
+            if role not in STAFF_ROLES: return self.send_json({"error": "Bad staff role"}, 400)
+            username = (data.get("username") or data["email"].split("@")[0]).strip().lower()
+            try:
+                # newly hired staff: initial password = registered mobile, forced change on first login
+                cur = c.execute("INSERT INTO users(name,email,pw,role,profile,username,mobile,must_change_password,department)"
+                                " VALUES(?,?,?,?,?,?,?,?,?)",
+                                (data["name"], data["email"].lower(), hash_password(mobile), role,
+                                 json.dumps({"phone": mobile}), username, mobile, 1, data.get("department", "")))
+                c.commit()
+            except sqlite3.IntegrityError:
+                return self.send_json({"error": "Email already registered"}, 409)
+            audit(c, u["email"], "staff.account_create", data["email"]); c.commit()
+            return self.send_json({"id": cur.lastrowid, "username": username,
+                                   "note": "Initial password is the registered mobile number; "
+                                           "the staff member must change it on first login."})
+        # ----- organization structure + employee posting/transfer -----
+        if path == "/api/org-structure":
+            return self.send_json(org_tree(rows(c, "SELECT * FROM companies"),
+                                           rows(c, "SELECT * FROM departments")))
+        m = re.match(r"^/api/admin/employees/(\d+)/transfer$", path)
+        if m and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            emp = c.execute("SELECT * FROM employees WHERE id=?", (m.group(1),)).fetchone()
+            if not emp: return self.send_json({"error": "Employee not found"}, 404)
+            emp = dict(emp)
+            to_company = data.get("to_company") or emp["company"]
+            to_dept = data.get("to_department") or emp["department"]
+            to_desig = data.get("to_designation") or emp["designation"]
+            eff = data.get("effective_date") or date.today().isoformat()
+            # continuity: same employee record id — attendance, leave and payroll history stay attached
+            cur = c.execute("INSERT INTO employee_transfers(employee_id,from_company,from_department,from_designation,"
+                            "to_company,to_department,to_designation,effective_date,reason,approver,created)"
+                            " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                            (emp["id"], emp["company"], emp["department"], emp["designation"],
+                             to_company, to_dept, to_desig, eff, data.get("reason", ""), u["email"],
+                             datetime.now().isoformat(timespec="seconds")))
+            c.execute("UPDATE employees SET company=?, department=?, designation=? WHERE id=?",
+                      (to_company, to_dept, to_desig, emp["id"]))
+            audit(c, u["email"], "employee.transfer",
+                  f"{emp['name']}: {emp['company']}/{emp['department']} -> {to_company}/{to_dept} eff {eff}")
+            c.commit()
+            return self.send_json({"transfer_id": cur.lastrowid, "employee_id": emp["id"],
+                                   "from": {"company": emp["company"], "department": emp["department"],
+                                            "designation": emp["designation"]},
+                                   "to": {"company": to_company, "department": to_dept,
+                                          "designation": to_desig},
+                                   "effective_date": eff, "approver": u["email"],
+                                   "continuity": "Same employee record — attendance, leave and payroll history preserved."})
+        m = re.match(r"^/api/employees/(\d+)/history$", path)
+        if m and method == "GET":
+            emp = c.execute("SELECT * FROM employees WHERE id=?", (m.group(1),)).fetchone()
+            if not emp: return self.send_json({"error": "Employee not found"}, 404)
+            return self.send_json({
+                "employee": dict(emp),
+                "transfers": rows(c, "SELECT * FROM employee_transfers WHERE employee_id=? ORDER BY id", (m.group(1),)),
+                "attendance_records": c.execute("SELECT COUNT(*) FROM attendance WHERE employee_id=?", (m.group(1),)).fetchone()[0],
+                "leave_records": c.execute("SELECT COUNT(*) FROM leaves WHERE employee_id=?", (m.group(1),)).fetchone()[0]})
+        # ----- Master CV (reusable) vs submitted snapshot (locked) -----
+        if path == "/api/cv-sections":
+            return self.send_json({"sections": CV_SECTIONS,
+                                   "weights": {k: v[0] for k, v in STRENGTH_RULES.items()}})
+        if path == "/api/my/master-cv" and method == "GET":
+            u = self.require(c)
+            if not u: return
+            master = json.loads(u.get("master_cv") or "{}")
+            return self.send_json({"master_cv": master, "sections": CV_SECTIONS,
+                                   "profile_strength": profile_strength({**master, "email": u["email"]})})
+        if path == "/api/my/master-cv" and method in ("PUT", "POST"):
+            u = self.require(c)
+            if not u: return
+            master = {**json.loads(u.get("master_cv") or "{}"), **(data.get("master_cv") or data)}
+            c.execute("UPDATE users SET master_cv=? WHERE id=?", (json.dumps(master), u["id"]))
+            audit(c, u["email"], "master_cv.save", ""); c.commit()
+            return self.send_json({"ok": True, "master_cv": master,
+                                   "profile_strength": profile_strength({**master, "email": u["email"]}),
+                                   "note": "Master CV saved for future posts. Submitted snapshots unchanged."})
+        if path in ("/api/guest/master-cv", "/api/guest/master-cv/save") and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            user = dict(c.execute("SELECT * FROM users WHERE id=?", (a["user_id"],)).fetchone())
+            master = json.loads(user.get("master_cv") or "{}")
+            if path.endswith("/save"):
+                master = {**master, **(data.get("master_cv") or {})}
+                c.execute("UPDATE users SET master_cv=? WHERE id=?", (json.dumps(master), user["id"]))
+                audit(c, a["app_id"], "master_cv.save", "guest"); c.commit()
+            return self.send_json({"master_cv": master, "sections": CV_SECTIONS,
+                                   "profile_strength": profile_strength({**master, "email": a["email"]}),
+                                   "cv_snapshot_locked": True})
+        m = re.match(r"^/api/my/applications/(\d+)/cv$", path)
+        if m and method in ("PUT", "POST"):
+            u = self.require(c)
+            if not u: return
+            app_row = c.execute("SELECT * FROM applications WHERE id=? AND user_id=?",
+                                (m.group(1), u["id"])).fetchone()
+            if not app_row: return self.send_json({"error": "Application not found"}, 404)
+            # submitted post CVs are permanently locked snapshots
+            return self.send_json({"error": "Submitted CV is permanently locked and cannot be edited "
+                                            "after submission. Edit your Master CV for future posts.",
+                                   "cv_locked": True, "app_id": app_row["app_id"]}, 403)
         # ----- staff self-registration + activation -----
         if path == "/api/auth/staff-register" and method == "POST":
             role = data.get("role", "Employee")
@@ -942,7 +1636,8 @@ class Handler(BaseHTTPRequestHandler):
         c.execute("INSERT INTO sessions(token,user_id,created) VALUES(?,?,?)", (tok, user_id, time.time()))
         c.commit()
         u = dict(c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone())
-        return self.send_json({"token": tok, "user": public_user(u)})
+        return self.send_json({"token": tok, "user": public_user(u),
+                               "must_change_password": bool(u.get("must_change_password"))})
 
 def offer_letter(name, job, salary, joining):
     return (f"TRUE NORTH DIGITAL\nOffer of Employment\n\nDear {name},\n\n"
