@@ -181,6 +181,158 @@ body.dark .pipe span.done{background:var(--gold);color:#231a00}
  #bottomnav button.on{color:var(--navy);background:var(--soft)}
  body.dark #bottomnav button.on{color:var(--gold)}
 }
+/* ---------- v0.6.0 reference-style layout (True North branding) ---------- */
+:root{--navy-deep:#071a3d;--teal:#0d7a6f;--teal-dark:#0a655c}
+header{background:var(--navy-deep);border-bottom:1px solid rgba(255,255,255,.08);color:#fff;backdrop-filter:none}
+.logo{color:#fff}.logo span{color:var(--gold)}
+.topnav{display:flex;gap:26px;margin-left:auto;align-items:center}
+.topnav button{background:none;border:0;color:#dbe6f7;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;padding:8px 2px;min-height:40px}
+.topnav button:hover{color:#fff}
+.signin-btn{background:#fff;color:var(--navy-deep);border:0;border-radius:8px;padding:9px 18px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-height:40px;white-space:nowrap}
+.signin-btn:hover{background:#eef2f8}
+#burger{display:block;background:transparent;border-color:rgba(255,255,255,.35);color:#fff;margin-left:0}
+nav#nav{position:fixed;top:var(--header-h);right:0;left:auto;width:min(340px,92vw);z-index:59;flex-direction:column;align-items:stretch;
+ background:var(--surface);border:1px solid var(--line);border-top:0;border-radius:0 0 0 16px;padding:12px 14px 16px;margin:0;
+ box-shadow:0 24px 44px rgba(7,26,61,.22);display:none;max-height:calc(100dvh - var(--header-h));overflow-y:auto}
+nav#nav.open{display:flex}
+nav#nav button{text-align:left;min-height:44px;border-radius:var(--radius-s);padding:9px 14px}
+.homewrap{width:100%;padding:0 0 0}
+.homesection{max-width:var(--maxw);margin:0 auto;padding:44px clamp(16px,3vw,28px)}
+.hero2{background:var(--navy-deep);color:#fff;position:relative;overflow:hidden;
+ background-image:linear-gradient(rgba(140,175,230,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(140,175,230,.09) 1px,transparent 1px);
+ background-size:44px 44px}
+.hero2 .homesection{padding-top:clamp(44px,7vw,76px);padding-bottom:clamp(36px,5vw,56px)}
+.eyebrow{font-size:12.5px;letter-spacing:.06em;color:#b9cbe8;margin:0 0 16px}
+.hero2 h1{color:#fff;max-width:820px;margin:0 0 18px;font-size:clamp(32px,5.4vw,54px)}
+.hero2 .sub{color:#c7d6ef;max-width:720px;font-size:16px;margin:0 0 28px}
+.cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:36px}
+.btn-white{background:#fff;color:var(--navy-deep);border:1px solid #fff;padding:12px 22px;min-height:48px;border-radius:8px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.btn-outline{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.45);padding:12px 22px;min-height:48px;border-radius:8px;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.btn-outline:hover{border-color:#fff}
+.hero-stats{background:rgba(16,42,92,.72);border:1px solid rgba(140,175,230,.22);border-radius:16px;padding:28px clamp(18px,4vw,44px)}
+.hero-stats .brandmark{text-align:center;font-weight:800;letter-spacing:.14em;font-size:clamp(20px,3vw,30px);color:#fff;padding:18px 0 26px}
+.hero-stats .brandmark span{color:var(--gold)}
+.hero-stats .brandmark small{display:block;letter-spacing:.22em;font-size:10.5px;color:#b9cbe8;margin-top:6px;font-weight:600}
+.hero-stats .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;border-top:1px solid rgba(140,175,230,.18);padding-top:22px}
+.hero-stats .nums b{font-size:22px;display:block;color:#fff}
+.hero-stats .nums span{color:#b9cbe8;font-size:13px}
+.sec-eyebrow{color:var(--mut);font-size:13px;margin:0 0 6px}
+.sec-head{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.sec-head h2{margin:0;color:var(--navy);font-size:clamp(24px,3.4vw,34px)}
+body.dark .sec-head h2{color:#e8eef8}
+.pill-links{display:flex;gap:10px;flex-wrap:wrap}
+.pill-link{background:var(--surface);border:1px solid var(--line);color:var(--teal-dark);border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:42px}
+body.dark .pill-link{color:#7fd8cc}
+.portal-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.portal-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:var(--shadow)}
+.portal-card .ic{font-size:20px;color:var(--navy);margin-bottom:10px}
+body.dark .portal-card .ic{color:var(--gold)}
+.portal-card h3{margin:0 0 8px}
+.portal-card p{color:var(--mut);font-size:13.5px;margin:0 0 14px}
+.portal-card button{background:none;border:0;color:var(--navy);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;padding:6px 0;min-height:36px}
+body.dark .portal-card button{color:#e8eef8}
+.cap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cap-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:var(--shadow)}
+.cap-card .no{color:var(--mut);font-size:13px;font-weight:600;margin-bottom:12px}
+.cap-card h3{font-size:16.5px;margin:0 0 10px}
+.cap-card p{color:var(--mut);font-size:13.5px;margin:0}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.report-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:var(--shadow)}
+.report-card h4{margin:0 0 14px;font-size:13px;color:var(--navy)}
+body.dark .report-card h4{color:#e8eef8}
+.report-card ul{list-style:none;margin:0;padding:0}
+.report-card li{padding:9px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.report-card li:last-child{border-bottom:0}
+.report-card p{color:var(--mut);font-size:13.5px}
+footer{background:var(--navy-deep);color:#b9cbe8;border-top:0;text-align:left}
+footer .foot-in{max-width:var(--maxw);margin:0 auto;display:flex;gap:28px;flex-wrap:wrap;justify-content:space-between;align-items:start}
+footer a{color:#dbe6f7}
+footer .foot-brand{font-weight:800;letter-spacing:.1em;color:#fff}
+footer .foot-brand span{color:var(--gold)}
+/* staff sign-in */
+.auth-wrap{max-width:460px;margin:8px auto 0}
+.auth-back{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin-bottom:14px}
+.auth-back button{background:none;border:0;color:var(--navy);font:inherit;font-weight:600;cursor:pointer;padding:6px 0;min-height:36px}
+body.dark .auth-back button{color:#e8eef8}
+.auth-back span{color:var(--mut)}
+.auth-card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+.auth-head{background:var(--navy-deep);color:#fff;text-align:center;padding:30px 20px 24px}
+.auth-head .brandmark{font-weight:800;letter-spacing:.14em;font-size:24px}
+.auth-head .brandmark span{color:var(--gold)}
+.auth-head p{color:#b9cbe8;font-size:13px;margin:8px 0 0}
+.auth-body{padding:24px}
+.btn-google{width:100%;background:var(--navy-deep);color:#fff;border:1px solid var(--navy-deep);padding:13px;min-height:50px;border-radius:8px;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer}
+.btn-google:disabled{opacity:.55;cursor:not-allowed}
+.divider{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:12.5px;margin:18px 0}
+.divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
+.pw-row{display:flex;gap:8px;align-items:start}
+.pw-row input{flex:1}
+.pw-eye{flex:0 0 auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-s);min-height:44px;padding:10px 14px;cursor:pointer;font:inherit;color:var(--ink)}
+.btn-teal{width:100%;background:var(--teal);color:#fff;border:1px solid var(--teal);padding:13px;min-height:50px;border-radius:8px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.btn-teal:hover{background:var(--teal-dark)}
+.auth-links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;font-size:13px}
+.auth-links a{color:var(--teal-dark);font-weight:600;cursor:pointer}
+body.dark .auth-links a{color:#7fd8cc}
+.public-portals{max-width:460px;margin:16px auto 0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow)}
+.public-portals h4{margin:0 0 14px;font-size:13.5px}
+.public-portals .pp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.public-portals button{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 10px;min-height:48px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.public-portals button:hover{border-color:var(--teal);color:var(--teal-dark)}
+/* careers */
+.careers-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;box-shadow:var(--shadow);margin-bottom:16px}
+.careers-bar .cb-brand{display:flex;gap:12px;align-items:center;min-width:0}
+.careers-bar .cb-logo{background:var(--navy-deep);color:var(--gold);font-weight:800;letter-spacing:.08em;border-radius:8px;padding:8px 10px;font-size:13px}
+.careers-bar h2{margin:0;font-size:17px}
+.careers-bar .cb-sub{color:var(--mut);font-size:12.5px}
+.careers-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.careers-tabs button{background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 16px;min-height:42px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.careers-tabs button.on{background:var(--navy-deep);color:#fff;border-color:var(--navy-deep)}
+.careers-tabs button.teal{background:var(--teal);color:#fff;border-color:var(--teal)}
+.searchbar{position:relative;margin-bottom:14px}
+.searchbar input{margin:0;padding-left:40px;min-height:50px;border-radius:10px}
+.searchbar::before{content:"⌕";position:absolute;left:14px;top:50%;transform:translateY(-52%);color:var(--mut);font-size:20px}
+.job-list{display:grid;gap:12px;margin-bottom:20px}
+.job-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow);cursor:pointer;text-align:left;width:100%;font:inherit;color:var(--ink)}
+.job-card:hover{border-color:var(--navy2)}
+.job-card.sel{border-color:var(--navy-deep);box-shadow:0 0 0 1px var(--navy-deep)}
+body.dark .job-card.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.job-card .jc-top{display:flex;justify-content:space-between;gap:12px;color:var(--mut);font-size:12.5px;margin-bottom:4px}
+.job-card h3{margin:0 0 4px;font-size:16.5px}
+.job-card .jc-co{color:var(--mut);font-size:13px}
+.applied-badge{color:var(--teal-dark);font-weight:700;font-size:13px;margin-top:6px}
+body.dark .applied-badge{color:#7fd8cc}
+.job-detail{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;box-shadow:var(--shadow)}
+.job-detail .jd-top{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:20px}
+.job-detail .jd-co{color:var(--mut);font-size:13px}
+.job-detail h2{margin:4px 0 8px;font-size:clamp(22px,3vw,30px)}
+.job-detail .jd-meta{color:var(--mut);font-size:13.5px;display:flex;gap:16px;flex-wrap:wrap}
+.job-detail .jd-comp{text-align:right}
+.job-detail .jd-comp small{color:var(--mut);letter-spacing:.08em;font-size:11.5px}
+.job-detail .jd-comp b{display:block;font-size:16px;margin-top:4px}
+.jd-cols{display:grid;grid-template-columns:1.4fr 1fr;gap:32px}
+.jd-cols h4{margin:0 0 12px;font-size:15px}
+.jd-cols p,.jd-cols li{font-size:14px;color:var(--ink)}
+.jd-cols ol{margin:0;padding-left:20px}
+.jd-cols li{margin-bottom:8px}
+.locked-banner{background:var(--navy-deep);color:#fff;border-radius:12px;padding:18px 22px;margin-top:22px}
+.locked-banner b{font-size:16px}
+.locked-banner .lb-sub{color:#b9cbe8;font-size:13px;margin-top:2px}
+.locked-note{border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:18px 22px;background:var(--card)}
+@media (max-width:900px){.cap-grid{grid-template-columns:1fr 1fr}.topnav{display:none}}
+@media (max-width:760px){
+ .portal-grid,.report-grid,.jd-cols{grid-template-columns:1fr}
+ .cap-grid{grid-template-columns:1fr}
+ .homesection{padding:32px 16px}
+ .hero-stats .nums{grid-template-columns:repeat(3,1fr);gap:10px}
+ .hero-stats .nums b{font-size:18px}
+ .careers-tabs{margin-left:0;width:100%}
+ .careers-tabs button{flex:1 1 auto}
+ .job-detail{padding:18px}
+ .job-detail .jd-comp{text-align:left}
+ .public-portals .pp-grid{grid-template-columns:1fr 1fr}
+ .signin-btn{padding:8px 12px}
+ footer{padding-bottom:104px}
+}
 @media print{
  header,nav,#bottomnav,footer,#burger{display:none!important}
  body{background:#fff}.wrap{padding:0;max-width:none}
@@ -188,33 +340,41 @@ body.dark .pipe span.done{background:var(--gold);color:#231a00}
 }
 </style></head><body>
 <a class="skip" href="#app">Skip to content</a>
-<header><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div>
+<header><div class="logo" onclick="go('home')" style="cursor:pointer" role="button" aria-label="True North Central HR home">TRUE NORTH <span>CENTRAL HR</span></div>
+<div class="topnav" aria-label="Primary">
+<button onclick="goSection('portals')">Portals</button>
+<button onclick="goSection('capabilities')">Capabilities</button>
+<button onclick="goSection('governance')">Governance</button>
+<button onclick="go('jobs')">Careers</button></div>
+<button class="signin-btn" onclick="go('login')">Staff Sign In</button>
 <button id="burger" aria-label="Open menu" aria-expanded="false" onclick="toggleMenu()">☰</button>
 <nav id="nav" aria-label="Main navigation"></nav></header>
-<div class="hero" id="hero"><h1>Build your career with <span>True North</span></h1>
-<p>One central portal for every True North company — discover roles, apply in minutes, track your journey from application to offer.</p></div>
+<div class="hero" id="hero" style="display:none"></div>
 <main class="wrap" id="app" tabindex="-1"></main>
-<footer><div style="margin-bottom:8px">
-<a onclick="go('login')">Staff Sign In</a><a onclick="go('jobs')">Careers</a><a onclick="go('examportal')">Online MCQ Exam</a><a onclick="go('viva')">Viva Guest</a><a onclick="go('examiner')">External Examiner</a><a onclick="go('joining')">Joining &amp; Onboarding</a></div>
-© 2026 True North Digital Central HR &amp; Administration · Sandbox demo with fictional data · Abu Samet Ibna Haque<br><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/notices-page">Notices</a><a href="/status">Status</a></footer>
+<footer><div class="foot-in"><div>
+<div class="foot-brand">TRUE NORTH <span>CENTRAL HR</span></div>
+<p style="margin:8px 0 0">© 2026 True North Digital · Central HR &amp; Administration<br>Sandbox demo with fictional data · Abu Samet Ibna Haque</p></div>
+<div>
+<a onclick="go('login')">Staff Sign In</a><a onclick="go('jobs')">Careers</a><a onclick="go('examportal')">Online MCQ Exam</a><a onclick="go('viva')">Viva Guest</a><a onclick="go('examiner')">External Examiner</a><a onclick="go('joining')">Joining &amp; Onboarding</a><br>
+<a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/notices-page">Notices</a><a href="/status">Status</a></div></div></footer>
 <nav id="bottomnav" aria-label="Quick navigation"></nav>
 <div id="lockoverlay"><div><h2>⚠ Exam Screen Locked</h2>
 <p>You left the exam screen. Return now — this is your 5-second final warning.<br>
 Staying away, or leaving a second time, auto-submits your single attempt.</p><b id="lockcount">5</b></div></div>
 <script>
-let token=localStorage.getItem('tnhr_token')||'', me=null, view='jobs', examState=null;
+let token=localStorage.getItem('tnhr_token')||'', me=null, view='home', examState=null;
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(p,opt={}){const r=await fetch(p,{headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},...opt});
  const t=await r.text(); let d; try{d=JSON.parse(t)}catch{d=t}
  if(!r.ok) throw new Error(d.error||t); return d}
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
-function nav(){const items=[['jobs','Jobs'],['guest','Guest Dashboard'],['examportal','Online MCQ Exam'],['checkin','Written & Status'],['viva','Viva Panel'],['examiner','Examiner'],['joining','Joining'],['org','Org Chart'],['notices','Notices']];
+function nav(){const items=[['home','Home'],['jobs','Jobs'],['guest','Guest Dashboard'],['examportal','Online MCQ Exam'],['checkin','Written & Status'],['viva','Viva Panel'],['examiner','Examiner'],['joining','Joining'],['org','Org Chart'],['notices','Notices']];
  if(me){items.push(['mine','My Applications'],['exam','Exam'],['profile','Profile']);
   if(me.role!=='Candidate')items.push(['staff','Staff Workspace'],['admin','HR Admin'],['people','People & Payroll'])}
  items.push(me?['logout','Logout ('+me.name.split(' ')[0]+')']:['login','Staff Sign In']);
  $('#nav').innerHTML='<button onclick="toggleLang()" aria-label="Toggle Bangla English">EN/বাংলা</button><button onclick="toggleDark()" aria-label="Toggle dark mode">Dark</button>'+items.map(([v,l])=>`<button class="${view===v?'on':''}" ${view===v?'aria-current="page"':''} onclick="go('${v}')">${esc(l)}</button>`).join('');
- const bn=[['jobs','⌂','Jobs'],['guest','▦','Guest'],['examportal','✎','Exam'],['joining','✓','Joining'],
+ const bn=[['home','⌂','Home'],['jobs','▤','Jobs'],['examportal','✎','Exam'],['joining','✓','Joining'],
   me?(me.role==='Candidate'?['mine','▤','Mine']:['staff','⚙','Staff']):['login','→','Sign In']];
  $('#bottomnav').innerHTML=bn.map(([v,ic,l])=>`<button class="${view===v?'on':''}" ${view===v?'aria-current="page"':''} onclick="go('${v}')"><span class="ic" aria-hidden="true">${ic}</span>${l}</button>`).join('')}
 function toggleMenu(){const n=$('#nav'),open=n.classList.toggle('open');
@@ -222,19 +382,122 @@ function toggleMenu(){const n=$('#nav'),open=n.classList.toggle('open');
 function closeMenu(){$('#nav').classList.remove('open');const b=$('#burger');
  if(b){b.setAttribute('aria-expanded','false');b.textContent='☰'}}
 const skeleton='<div class="skel" role="status" aria-label="Loading"><div></div><div></div><div></div></div>';
-async function go(v){if(v==='logout'){token='';me=null;localStorage.removeItem('tnhr_token');v='jobs'}view=v;nav();closeMenu();
- $('#hero').style.display=v==='jobs'?'block':'none';
- app.innerHTML=skeleton;window.scrollTo({top:0});
- try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining,examportal:vExamPortal,org:vOrg,staff:vStaff}[v]||vJobs)()}
+async function go(v){if(v==='logout'){token='';me=null;localStorage.removeItem('tnhr_token');v='home'}view=v;nav();closeMenu();
+ $('#hero').style.display='none';
+ app.className=v==='home'?'homewrap':'wrap';
+ app.innerHTML=v==='home'?'<div class="homesection">'+skeleton+'</div>':skeleton;window.scrollTo({top:0});
+ try{await ({home:vHome,jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining,examportal:vExamPortal,org:vOrg,staff:vStaff}[v]||vHome)()}
  catch(e){app.innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
+async function goSection(id){if(view!=='home')await go('home');
+ const el=document.getElementById('sec-'+id);if(el)el.scrollIntoView({behavior:'smooth'})}
+async function vHome(){let p=null;try{p=await api('/api/portals')}catch(e){}
+ const bn=typeof lang!=='undefined'&&lang==='bn';
+ const companies=p?p.companies.length:0, portals=p?p.portals.length:6;
+ const caps=[
+  ['Unified Central Command Across All Companies','Every True North company runs under one central HR and administration system — centralised hiring, training, evaluation and inter-company transfers with complete record continuity.'],
+  ['Position-Based Viva Boards & Signed Office Orders','Viva boards mapped by post, specialist nomination, panelist notices by mobile and email, availability RSVP, and digitally signed office orders archived online and in print.'],
+  ['AI Question Bank & Anti-Cheat Online MCQ Exams','Build exam questions manually or with AI help, export branded question papers, and run timed MCQ and written tests with screen-lock auto-submission.'],
+  ['Labour Law & Company Policy AI Advisor','Describe a workplace or disciplinary case in plain English or Bangla and get a tentative action plan grounded in Bangladesh labour law and company policy — always reviewed by HR.'],
+  ['Biometric Attendance, Leave & Monthly Payroll','Section-wise attendance imports, multi-step leave approvals, salary processing and downloadable employee payslips, automated end to end.'],
+  ['Digital Employee Master, Paperwork & Document Vault','Centralised employee records, official HR letter templates, document expiry tracking and a tamper-evident audit trail over every action.']];
+ app.innerHTML=`
+ <section class="hero2"><div class="homesection">
+  <p class="eyebrow">True North Digital · Central Administration &amp; Human Resources</p>
+  <h1>${bn?'প্রতিটি True North কোম্পানির জন্য এক কেন্দ্রীয় কমান্ড।':'One Central Command for Every True North Company.'}</h1>
+  <p class="sub">The unified people, recruitment, examination, viva voce, payroll and compliance hub for True North — built for executive oversight, fast mobile operations and seamless inter-company mobility.</p>
+  <div class="cta-row"><button class="btn-white" onclick="go('login')">🛡 Access Staff Hub →</button>
+  <button class="btn-outline" onclick="go('jobs')">Apply for Open Positions</button></div>
+  <div class="hero-stats"><div class="brandmark">TRUE NORTH<span> HR</span><small>CENTRAL HR &amp; ADMINISTRATION</small></div>
+  <div class="nums"><div><b>${companies||'—'}</b><span>Operating Companies</span></div>
+  <div><b>${portals}</b><span>Portal Entry Points</span></div>
+  <div><b>23</b><span>HR Letter Templates</span></div></div></div>
+ </div></section>
+ <section class="homesection" id="sec-portals">
+  <p class="sec-eyebrow">Direct Portal Access</p>
+  <div class="sec-head"><h2>${bn?'আপনার প্রবেশ পয়েন্ট বেছে নিন':'Choose Your Entry Point'}</h2>
+  <div class="pill-links"><button class="pill-link" onclick="go('examiner')">External Examiner Portal →</button>
+  <button class="pill-link" onclick="go('joining')">Selected Candidate? Appointment Letter &amp; Joining →</button></div></div>
+  <div class="portal-grid">
+   <div class="portal-card"><div class="ic">🛡</div><h3>Staff &amp; Management Hub</h3>
+    <p>Sign in with Google or your True North username and password to manage companies, staff, payroll and approvals.</p>
+    <button onclick="go('login')">Sign in →</button></div>
+   <div class="portal-card"><div class="ic">💼</div><h3>Careers &amp; Digital Apply</h3>
+    <p>Browse live circulars across True North companies and submit your application directly online.</p>
+    <button onclick="go('jobs')">View open roles →</button></div>
+   <div class="portal-card"><div class="ic">📋</div><h3>Online MCQ Exam Portal</h3>
+    <p>Shortlisted candidates enter their exam access code to take timed assessments with screen-lock auto-submission.</p>
+    <button onclick="go('examportal')">Enter exam room →</button></div>
+   <div class="portal-card"><div class="ic">🎖</div><h3>Viva Voce Guest Portal</h3>
+    <p>External guest members and nominated specialists sign in with their guest pass to confirm availability and score candidates.</p>
+    <button onclick="go('viva')">Guest member login →</button></div>
+  </div></section>
+ <section class="homesection" id="sec-capabilities" style="padding-top:8px">
+  <p class="sec-eyebrow">Operational Capabilities</p>
+  <div class="sec-head"><h2>Built for Group-Scale People &amp; Administration</h2></div>
+  <div class="cap-grid">${caps.map((c,i)=>`<div class="cap-card"><div class="no">0${i+1}.</div>
+   <h3>${esc(c[0])}</h3><p>${esc(c[1])}</p></div>`).join('')}</div></section>
+ <section class="homesection" id="sec-governance" style="padding-top:8px">
+  <p class="sec-eyebrow">Central Command Architecture</p>
+  <div class="sec-head"><h2>Clear Reporting Lines Without Fragmented Wings</h2></div>
+  <p class="mut" style="max-width:760px;margin:-8px 0 22px">Every True North company connects directly to Central Command. Staff are hired, trained and evaluated centrally and can be posted or transferred across companies at any time with complete continuity of records.</p>
+  <div class="report-grid">
+   <div class="report-card"><h4>Direct Under Central Admin &amp; HR</h4>
+    <ul><li>Administration</li><li>Human Resources (HR)</li><li>Central Security</li><li>PR &amp; IT Operations</li></ul></div>
+   <div class="report-card"><h4>Direct Under Chairman · Monitored via Central Admin &amp; HR</h4>
+    <ul><li>Group Branding</li><li>Central IT &amp; Digital Infrastructure</li></ul>
+    <p>Strategic directive reports go directly to the Chairman, while attendance, hiring, evaluations and compliance remain coordinated through Central Admin &amp; HR.</p></div>
+  </div></section>`}
+let appliedByJob={}, selectedJob=null;
+function careersTabs(active){return `<div class="careers-bar">
+ <div class="cb-brand"><div class="cb-logo">TN HR</div><div>
+ <h2>True North Careers &amp; Guest Candidate Portal</h2>
+ <div class="cb-sub">Apply once · Track shortlisting, exams &amp; upcoming circulars</div></div></div>
+ <div class="careers-tabs">
+ <button onclick="go('home')">⌂ Homepage</button>
+ <button class="${active==='circulars'?'on':''}" onclick="go('jobs')">💼 Open Circulars <span id="circ-count"></span></button>
+ <button onclick="go('guest')">👤 My Dashboard</button>
+ <button class="teal" onclick="go('examportal')">Exam Hall</button></div></div>`}
 async function vJobs(){const org=await api('/api/org');
- app.innerHTML=`<div class="card" style="margin-bottom:16px"><div class="row">
- <input id="q" placeholder="Search keyword…"><select id="dept"><option value="">All departments</option>${org.departments.map(d=>`<option>${esc(d.name)}</option>`).join('')}</select>
- <select id="loc"><option value="">All locations</option><option>Dhaka</option><option>Chattogram</option><option>Remote</option></select>
- <select id="typ"><option value="">All types</option><option>Full-time</option><option>Internship</option><option>Part-time</option></select>
- <button class="btn gold" onclick="searchJobs()">Search</button></div></div><div class="grid" id="jobgrid"></div>
+ appliedByJob={};
+ if(me&&me.role==='Candidate'){try{(await api('/api/my/applications')).forEach(a=>appliedByJob[a.job_id||a.job_title]=a)}catch(e){}}
+ app.innerHTML=careersTabs('circulars')+`
+ <div class="searchbar"><input id="q" placeholder="Search post, company, department..." aria-label="Search jobs" oninput="searchJobs()"></div>
+ <div class="row" style="margin-bottom:14px">
+ <select id="dept" aria-label="Department filter" onchange="searchJobs()"><option value="">All departments</option>${org.departments.map(d=>`<option>${esc(d.name)}</option>`).join('')}</select>
+ <select id="loc" aria-label="Location filter" onchange="searchJobs()"><option value="">All locations</option><option>Dhaka</option><option>Chattogram</option><option>Remote</option></select>
+ <select id="typ" aria-label="Job type filter" onchange="searchJobs()"><option value="">All types</option><option>Full-time</option><option>Internship</option><option>Part-time</option></select>
+ <button class="btn" onclick="searchJobs()">Search</button></div>
+ <div class="job-list" id="jobgrid"></div><div id="jobdetail"></div>
  <div id="portals"></div>`;
- searchJobs();loadPortals()}
+ await searchJobs();loadPortals()}
+const jobCode=j=>j.code||('TN-JOB-'+String(j.id).padStart(4,'0'));
+async function jobDetail(j,scroll=true){selectedJob=j.id;
+ document.querySelectorAll('.job-card').forEach(c=>c.classList.toggle('sel',+c.dataset.jid===j.id));
+ const applied=appliedByJob[j.id]||appliedByJob[j.title];
+ const duties=String(j.description||'').split(/\n|(?<=\.)\s+(?=[A-Z])/).map(s=>s.trim()).filter(Boolean);
+ const reqs=String(j.requirements||'').split(/\n|;/).map(s=>s.trim()).filter(Boolean);
+ const comp=j.salary_min?('BDT '+j.salary_min.toLocaleString()+'–'+(j.salary_max||j.salary_min).toLocaleString()):'Negotiable (Competitive True North Grade)';
+ $('#jobdetail').innerHTML=`<div class="job-detail">
+ <div class="jd-top"><div>
+  <div class="jd-co">${esc(j.company)} · Circular ${esc(jobCode(j))}</div>
+  <h2>${esc(j.title)}</h2>
+  <div class="jd-meta"><span>💼 ${esc(j.department)}</span><span>📍 ${esc(j.location||'Dhaka, Bangladesh')}</span>
+  <span>👥 ${j.vacancy} vacanc${j.vacancy===1?'y':'ies'}</span><span>🗓 Deadline: ${esc(j.deadline||'Open')}</span>
+  <span>${esc(j.type||'Full-time')}</span></div></div>
+  <div class="jd-comp"><small>COMPENSATION</small><b>${esc(comp)}</b></div></div>
+ <div class="jd-cols"><div><h4>Role Summary &amp; Duties</h4>
+  ${duties.length>1?`<ol>${duties.map(d=>`<li>${esc(d)}</li>`).join('')}</ol>`:`<p>${esc(j.description||'')}</p>`}</div>
+ <div><h4>Requirements &amp; Experience</h4>
+  ${reqs.length?`<ol>${reqs.map(r=>`<li>${esc(r)}</li>`).join('')}</ol>`:'<p>See circular details.</p>'}</div></div>
+ ${applied?`<div class="locked-banner"><b>🔒 Application Submitted · CV Locked for This Post</b>
+   <div class="lb-sub">Application Code: ${esc(applied.app_id)} · Status: ${esc(applied.status)}</div></div>
+  <div class="locked-note"><p>You have already applied for <b>${esc(j.title)}</b>. To preserve recruitment fairness, the CV filed for this specific post cannot be edited. You can track shortlisting &amp; exam updates on your Guest Dashboard or update your Master CV for future job circulars.</p>
+  <div class="row"><button class="btn" onclick="go('guest')">🔔 View Shortlisting &amp; Exam Status</button>
+  <button class="btn ghost" onclick="guestTab='master';go('guest')">✎ Edit Master CV for Future Posts</button></div></div>`
+ :`<div class="row" style="margin-top:22px"><button class="btn gold" onclick="applyForm(${j.id},'${esc(j.title).replaceAll("'","")}')">Apply Now</button>
+   <button class="btn ghost" onclick="go('guest')">Track in Guest Dashboard</button></div>`}
+ </div>`;
+ if(scroll)$('#jobdetail').scrollIntoView({behavior:'smooth',block:'start'})}
 async function loadPortals(){try{const p=await api('/api/portals');
  $('#portals').innerHTML=`<h2 style="margin-top:36px">Public Portals</h2>
  <div class="row" style="margin-bottom:18px">
@@ -251,16 +514,20 @@ async function loadPortals(){try{const p=await api('/api/portals');
  <h2 style="margin-top:32px">People Lifecycle</h2><div class="grid">
  ${p.lifecycle_pillars.map((x,i)=>`<div class="card"><span class="pill gold">Step ${i+1}</span><h3>${esc(x.name)}</h3>
  <p class="mut">${esc(x.blurb)}</p></div>`).join('')}</div>`}catch(e){}}
+let jobCache={};
 async function searchJobs(){const p=new URLSearchParams({q:$('#q').value,department:$('#dept').value,location:$('#loc').value,type:$('#typ').value});
- const jobs=await api('/api/jobs?'+p);
- $('#jobgrid').innerHTML=jobs.length?jobs.map(j=>`<div class="card"><h3>${esc(j.title)}</h3>
- <div class="mut">${esc(j.company)} · ${esc(j.department)}</div>
- <span class="pill">${esc(j.location)}</span><span class="pill">${esc(j.type)}</span><span class="pill gold">${j.vacancy} vacancy</span>
- <p class="mut">${esc(j.description)}</p><p class="mut"><b>Requirements:</b> ${esc(j.requirements)}</p>
- ${j.salary_min?`<p class="mut">Salary: BDT ${j.salary_min.toLocaleString()}–${(j.salary_max||j.salary_min).toLocaleString()}</p>`:''}
- <p class="mut">Deadline: ${esc(j.deadline)}</p>
- <button class="btn gold" onclick="applyForm(${j.id},'${esc(j.title)}')">Apply Now</button></div>`).join('')
- :'<p>No open roles match your search.</p>'}
+ const jobs=await api('/api/jobs?'+p);jobCache={};jobs.forEach(j=>jobCache[j.id]=j);
+ const jd=$('#jobdetail');if(jd)jd.innerHTML='';
+ const cc=$('#circ-count');if(cc)cc.textContent='('+jobs.length+')';
+ $('#jobgrid').innerHTML=jobs.length?jobs.map(j=>{const a=appliedByJob[j.id]||appliedByJob[j.title];return `
+ <button class="job-card" data-jid="${j.id}" onclick="jobDetail(jobCache[${j.id}])">
+ <div class="jc-top"><span>${esc(jobCode(j))}</span><span>Due ${esc(j.deadline||'—')}</span></div>
+ <h3>${esc(j.title)}</h3>
+ <div class="jc-co">${esc(j.company)} — ${esc(j.department)} · ${esc(j.location||'')} · ${esc(j.type||'')}</div>
+ ${a?`<div class="applied-badge">🔒 Applied (${esc(a.app_id)}) · CV Locked</div>`:''}
+ </button>`}).join('')
+ :'<p>No open roles match your search.</p>';
+ if(jobs.length&&!$('#jobdetail').innerHTML)jobDetail(jobs[0],false)}
 function applyForm(id,title){if(!me)return go('login');
  app.innerHTML=`<div class="card"><h3>Apply — ${esc(title)}</h3><div id="m"></div>
  <div class="row"><div><label>Full name</label><input id="cv_name" value="${esc(me.name)}"></div>
@@ -276,22 +543,38 @@ async function submitApply(id){try{const r=await post('/api/apply',{job_id:id,cv
  expected_salary:+$('#cv_sal').value||null,joining:$('#cv_join').value}});
  app.innerHTML=`<div class="msg">Application submitted! Your Application ID is <b>${r.app_id}</b>. Track it in My Applications.</div>
  <button class="btn" onclick="go('mine')">View My Applications</button>`}catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
-function vLogin(){app.innerHTML=`<h2>Staff Authentication</h2><div class="row">
- <div class="card"><h3>Unified Sign-In</h3><div id="m"></div>
- <p class="mut">One sign-in for Staff, Viva Panelists and Written Examiners — use your assigned User ID or email.</p>
- <button class="btn ghost" id="googlebtn" style="width:100%" onclick="googleSignIn()">Sign in with Google</button>
- <p class="mut" id="googlenote">Checking Google sign-in setup…</p>
- <label>Email or Username / User ID</label><input id="li_email" placeholder="hr.manager or hr@truenorthdigital.tech or PANEL-001">
- <label>Password</label><div class="row" style="flex-wrap:nowrap"><input id="li_pw" type="password">
- <button class="btn ghost" style="flex:0 0 auto" onclick="togglePw('li_pw',this)">👁 Show</button></div>
- <button class="btn gold" onclick="doUnifiedLogin()">Sign In</button>
- <p class="mut">Newly hired staff: your initial password is your registered mobile number — you must change it on first login.</p>
- <p class="mut">New staff? <a href="#" onclick="document.getElementById('staffreg').scrollIntoView({behavior:'smooth'});return false"><b>Register here</b></a> (Super Admin activation required).</p>
- <p class="mut">Sandbox demo accounts are listed in the README.</p></div>
+function vLogin(){app.innerHTML=`
+ <div class="auth-wrap">
+ <div class="auth-back"><button onclick="go('home')">← Back to True North Homepage</button><span>Staff Authentication</span></div>
+ <div class="auth-card">
+  <div class="auth-head"><div class="brandmark">TRUE NORTH<span> HR</span></div>
+  <p>People &amp; Administration Hub · Central Command</p></div>
+  <div class="auth-body"><div id="m"></div>
+  <button class="btn-google" id="googlebtn" onclick="googleSignIn()">🛡 Sign in with Google</button>
+  <p class="mut" id="googlenote" style="text-align:center">Checking Google sign-in setup…</p>
+  <div class="divider">or Manual Email / Username &amp; Password</div>
+  <label>Email Address or Username</label><input id="li_email" placeholder="e.g., name@gmail.com or rahim_hr">
+  <label>Password *</label><div class="pw-row"><input id="li_pw" type="password" placeholder="••••••••">
+  <button class="pw-eye" aria-label="Show or hide password" onclick="togglePw('li_pw',this)">👁</button></div>
+  <p class="mut">Staff, Viva Board Panelists, and Written Examiners can sign in using their assigned User ID / Email and Password. Newly hired staff may use their registered mobile number as initial password.</p>
+  <button class="btn-teal" onclick="doUnifiedLogin()">Sign In</button>
+  <div class="auth-links">
+   <a onclick="document.getElementById('staffreg').scrollIntoView({behavior:'smooth'})">New staff? Register email or username</a>
+   <a onclick="document.getElementById('itauth').scrollIntoView({behavior:'smooth'})">ⓘ IT Auth Setup</a></div>
+  <p class="mut" style="margin-top:12px">Sandbox demo accounts are listed in the README.</p>
+  </div></div>
+ <div class="public-portals"><h4>Public Portals · Candidates, Viva Panelists &amp; External Examiners</h4>
+  <div class="pp-grid">
+  <button onclick="go('jobs')">💼 Careers · Apply Online</button>
+  <button onclick="go('examportal')">📋 Take Online MCQ Test</button>
+  <button onclick="go('viva')">🎖 Viva Guest Portal</button>
+  <button onclick="go('examiner')">🛡 External Examiner Portal</button></div></div>
+ </div>
+ <div class="row" style="margin-top:20px">
  <div class="card"><h3>Create candidate account</h3><label>Full name</label><input id="rg_name">
  <label>Email</label><input id="rg_email"><label>Password (8+ chars)</label><input id="rg_pw" type="password">
  <button class="btn" onclick="doRegister()">Register</button>
- <div class="notice" style="margin-top:16px"><b>IT Auth Setup</b><br>
+ <div class="notice" id="itauth" style="margin-top:16px"><b>IT Auth Setup</b><br>
  Staff accounts are created/activated by Central HR (Settings &amp; Users). Google sign-in needs
  <code>GOOGLE_CLIENT_ID</code> configured by IT; until then use manual sign-in.
  Panelists/examiners sign in with their assigned User ID + passcode above.</div></div></div>
@@ -306,7 +589,7 @@ function vLogin(){app.innerHTML=`<h2>Staff Authentication</h2><div class="row">
   if(c.configured){n.textContent=c.note}else{b.disabled=true;b.textContent='Sign in with Google (not configured — demo)';
   b.style.opacity=.55;n.textContent=c.note}}).catch(()=>{})}
 function togglePw(id,btn){const i=document.getElementById(id);const show=i.type==='password';
- i.type=show?'text':'password';btn.textContent=show?'🙈 Hide':'👁 Show'}
+ i.type=show?'text':'password';btn.textContent=show?'🙈':'👁'}
 async function googleSignIn(){try{await post('/api/auth/google',{})}catch(e){alert(e.message)}}
 async function doUnifiedLogin(){try{const r=await post('/api/auth/unified-login',
  {identifier:$('#li_email').value,password:$('#li_pw').value});
@@ -966,5 +1249,5 @@ new MutationObserver(()=>{document.querySelectorAll('table').forEach(t=>{
  if(t.parentElement&&!t.parentElement.classList.contains('tblwrap')){
   const w=document.createElement('div');w.className='tblwrap';t.parentNode.insertBefore(w,t);w.appendChild(t)}})})
  .observe(document.getElementById('app'),{childList:true,subtree:true});
-(async()=>{if(token){try{me=await api('/api/auth/me')}catch{token=''}}nav();go('jobs')})();
+(async()=>{if(token){try{me=await api('/api/auth/me')}catch{token=''}}nav();go('home')})();
 </script></body></html>
