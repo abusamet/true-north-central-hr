@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>True North Central HR — Careers & HR Portal</title>
+<style>
+:root{--navy:#0a1f44;--navy2:#122c5c;--gold:#c9a227;--bg:#f4f6fb;--card:#fff;--mut:#5b6b8c;--ok:#137a4b;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:#16233f}
+header{background:linear-gradient(120deg,var(--navy),var(--navy2));color:#fff;padding:14px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.logo{font-weight:800;font-size:20px}.logo span{color:var(--gold)}nav{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+nav button{background:transparent;color:#dbe4f5;border:1px solid #35507f;padding:7px 12px;border-radius:20px;cursor:pointer}
+nav button.on{background:var(--gold);color:var(--navy);border-color:var(--gold);font-weight:700}
+.hero{background:linear-gradient(120deg,var(--navy),#1b3a75);color:#fff;padding:44px 20px;text-align:center}
+.hero h1{margin:0 0 8px;font-size:34px}.hero h1 span{color:var(--gold)}.hero p{color:#c9d6ef;max-width:640px;margin:0 auto}
+.wrap{max-width:1080px;margin:20px auto;padding:0 16px 60px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.card{background:var(--card);border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(10,31,68,.08);border-top:3px solid var(--gold)}
+.card h3{margin:0 0 6px}.mut{color:var(--mut);font-size:14px}.pill{display:inline-block;background:#eef2fa;color:var(--navy);border-radius:12px;padding:2px 10px;font-size:12px;margin:2px 4px 2px 0;font-weight:600}
+.pill.gold{background:#f7ecd0}.pill.ok{background:#e2f2e8;color:var(--ok)}.pill.bad{background:#fbe7e5;color:var(--bad)}
+button.btn{background:var(--navy);color:#fff;border:0;padding:9px 16px;border-radius:9px;cursor:pointer;font-weight:600}
+button.btn.gold{background:var(--gold);color:var(--navy)}button.btn.ghost{background:#eef2fa;color:var(--navy)}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid #c9d3e6;border-radius:9px;margin:4px 0 10px;font:inherit}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:150px}label{font-size:13px;font-weight:600;color:var(--mut)}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+th,td{padding:9px 12px;border-bottom:1px solid #e6ebf5;text-align:left;font-size:14px}th{background:var(--navy);color:#fff}
+.pipe{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}.pipe span{padding:4px 10px;border-radius:14px;background:#e6ebf5;font-size:12px;font-weight:600}
+.pipe span.done{background:var(--navy);color:#fff}.pipe span.now{background:var(--gold);color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}.stat{background:#fff;border-radius:14px;padding:18px;text-align:center;box-shadow:0 2px 10px rgba(10,31,68,.08)}
+.stat b{font-size:30px;color:var(--navy);display:block}.hidden{display:none}.msg{padding:12px;border-radius:10px;background:#e2f2e8;margin:12px 0}
+.admit{border:2px dashed var(--gold);border-radius:14px;padding:18px;background:#fffdf4}
+footer{text-align:center;color:var(--mut);padding:24px;font-size:13px}
+</style></head><body>
+<header><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div>
+<nav id="nav"></nav></header>
+<div class="hero" id="hero"><h1>Build your career with <span>True North</span></h1>
+<p>One central portal for every True North company — discover roles, apply in minutes, track your journey from application to offer.</p></div>
+<main class="wrap" id="app"></main>
+<footer>True North Central HR · Sandbox demo with fictional data · © 2026 Abu Samet Ibna Haque</footer>
+<script>
+let token=localStorage.getItem('tnhr_token')||'', me=null, view='jobs', examState=null;
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,opt={}){const r=await fetch(p,{headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},...opt});
+ const t=await r.text(); let d; try{d=JSON.parse(t)}catch{d=t}
+ if(!r.ok) throw new Error(d.error||t); return d}
+const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
+function nav(){const items=[['jobs','Jobs'],['notices','Notices']];
+ if(me){items.push(['mine','My Applications'],['exam','Exam'],['profile','Profile']);
+  if(me.role!=='Candidate')items.push(['admin','HR Admin'],['people','People & Payroll'])}
+ items.push(me?['logout','Logout ('+me.name.split(' ')[0]+')']:['login','Login / Register']);
+ $('#nav').innerHTML=items.map(([v,l])=>`<button class="${view===v?'on':''}" onclick="go('${v}')">${esc(l)}</button>`).join('')}
+async function go(v){if(v==='logout'){token='';me=null;localStorage.removeItem('tnhr_token');v='jobs'}view=v;nav();
+ $('#hero').style.display=v==='jobs'?'block':'none';
+ try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices}[v]||vJobs)()}
+ catch(e){app.innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
+async function vJobs(){const org=await api('/api/org');
+ app.innerHTML=`<div class="card" style="margin-bottom:16px"><div class="row">
+ <input id="q" placeholder="Search keyword…"><select id="dept"><option value="">All departments</option>${org.departments.map(d=>`<option>${esc(d.name)}</option>`).join('')}</select>
+ <select id="loc"><option value="">All locations</option><option>Dhaka</option><option>Chattogram</option><option>Remote</option></select>
+ <select id="typ"><option value="">All types</option><option>Full-time</option><option>Internship</option><option>Part-time</option></select>
+ <button class="btn gold" onclick="searchJobs()">Search</button></div></div><div class="grid" id="jobgrid"></div>`;
+ searchJobs()}
+async function searchJobs(){const p=new URLSearchParams({q:$('#q').value,department:$('#dept').value,location:$('#loc').value,type:$('#typ').value});
+ const jobs=await api('/api/jobs?'+p);
+ $('#jobgrid').innerHTML=jobs.length?jobs.map(j=>`<div class="card"><h3>${esc(j.title)}</h3>
+ <div class="mut">${esc(j.company)} · ${esc(j.department)}</div>
+ <span class="pill">${esc(j.location)}</span><span class="pill">${esc(j.type)}</span><span class="pill gold">${j.vacancy} vacancy</span>
+ <p class="mut">${esc(j.description)}</p><p class="mut"><b>Requirements:</b> ${esc(j.requirements)}</p>
+ ${j.salary_min?`<p class="mut">Salary: BDT ${j.salary_min.toLocaleString()}–${(j.salary_max||j.salary_min).toLocaleString()}</p>`:''}
+ <p class="mut">Deadline: ${esc(j.deadline)}</p>
+ <button class="btn gold" onclick="applyForm(${j.id},'${esc(j.title)}')">Apply Now</button></div>`).join('')
+ :'<p>No open roles match your search.</p>'}
+function applyForm(id,title){if(!me)return go('login');
+ app.innerHTML=`<div class="card"><h3>Apply — ${esc(title)}</h3><div id="m"></div>
+ <div class="row"><div><label>Full name</label><input id="cv_name" value="${esc(me.name)}"></div>
+ <div><label>Phone</label><input id="cv_phone" placeholder="01XXXXXXXXX"></div></div>
+ <label>Education</label><input id="cv_edu" placeholder="BBA in HRM, University…">
+ <label>Experience</label><textarea id="cv_exp" placeholder="Roles, companies, years…"></textarea>
+ <div class="row"><div><label>Skills</label><input id="cv_skills"></div>
+ <div><label>Expected salary (BDT)</label><input id="cv_sal" type="number"></div>
+ <div><label>Joining availability</label><input id="cv_join" placeholder="Immediate / 1 month"></div></div>
+ <button class="btn gold" onclick="submitApply(${id})">Submit Application</button></div>`}
+async function submitApply(id){try{const r=await post('/api/apply',{job_id:id,cv:{name:$('#cv_name').value,phone:$('#cv_phone').value,
+ education:$('#cv_edu').value,experience:$('#cv_exp').value,skills:$('#cv_skills').value,
+ expected_salary:+$('#cv_sal').value||null,joining:$('#cv_join').value}});
+ app.innerHTML=`<div class="msg">Application submitted! Your Application ID is <b>${r.app_id}</b>. Track it in My Applications.</div>
+ <button class="btn" onclick="go('mine')">View My Applications</button>`}catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
+function vLogin(){app.innerHTML=`<div class="row"><div class="card"><h3>Login</h3><div id="m"></div>
+ <label>Email</label><input id="li_email" value="candidate@example.com"><label>Password</label><input id="li_pw" type="password" value="Candidate@123">
+ <button class="btn gold" onclick="doLogin()">Login</button>
+ <p class="mut">Sandbox demo accounts are listed in the README.</p></div>
+ <div class="card"><h3>Create candidate account</h3><label>Full name</label><input id="rg_name">
+ <label>Email</label><input id="rg_email"><label>Password (8+ chars)</label><input id="rg_pw" type="password">
+ <button class="btn" onclick="doRegister()">Register</button></div></div>`}
+async function doLogin(){try{const r=await post('/api/auth/login',{email:$('#li_email').value,password:$('#li_pw').value});
+ token=r.token;me=r.user;localStorage.setItem('tnhr_token',token);go(me.role==='Candidate'?'mine':'admin')}
+ catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
+async function doRegister(){try{const r=await post('/api/auth/register',{name:$('#rg_name').value,email:$('#rg_email').value,password:$('#rg_pw').value});
+ token=r.token;me=r.user;localStorage.setItem('tnhr_token',token);go('jobs')}catch(e){alert(e.message)}}
+const PIPE=['Applied','Screening','Shortlisted','Exam','Interview','Offer','Hired'];
+async function vMine(){const apps=await api('/api/my/applications');
+ app.innerHTML='<h2>My Applications</h2>'+(apps.length?apps.map(a=>`<div class="card" style="margin-bottom:14px">
+ <h3>${esc(a.job_title)} <span class="pill gold">${esc(a.app_id)}</span>
+ <span class="pill ${a.status==='Rejected'?'bad':'ok'}">${esc(a.status)}</span></h3>
+ <div class="mut">${esc(a.company)} · ${esc(a.department)} · Applied ${esc(a.created)}</div>
+ <div class="pipe">${PIPE.map(s=>`<span class="${PIPE.indexOf(s)<PIPE.indexOf(a.status)?'done':s===a.status?'now':''}">${s}</span>`).join('')}</div>
+ ${a.roll?`<div class="admit"><b>🎫 Admit Card</b><br>Roll: <b>${esc(a.roll)}</b> · Exam: ${esc(a.exam_at)}<br>
+ <span class="mut">Instructions: log in 15 minutes early, keep this admit card ready, one tab only, submit before the timer ends.</span><br>
+ <button class="btn gold" onclick="go('exam')">Go to Exam</button></div>`:''}</div>`).join('')
+ :'<p>No applications yet. <button class="btn" onclick="go(\'jobs\')">Browse jobs</button></p>')}
+async function vExam(){const exams=await api('/api/exams');
+ app.innerHTML='<h2>Online Exam</h2><p class="mut">Proctoring-lite: tab switches are counted and reported to HR. Please stay in this tab, ideally fullscreen.</p>'+
+ exams.filter(e=>e.status==='Published').map(e=>`<div class="card" style="margin-bottom:12px"><h3>${esc(e.title)}</h3>
+ <span class="pill">${esc(e.set_name)}</span><span class="pill">${e.duration_min} minutes</span>
+ <button class="btn gold" onclick="startExam(${e.id})">Start Exam</button></div>`).join('')+'<div id="exambox"></div>'}
+async function startExam(id){const r=await post(`/api/exams/${id}/start`,{});
+ examState={id,attempt:r.attempt_id,left:r.duration_min*60,switches:0,questions:r.questions};
+ document.onvisibilitychange=()=>{if(document.hidden&&examState)examState.switches++};
+ $('#exambox').innerHTML=`<div class="card"><h3>⏱ <span id="timer"></span> · Tab switches: <span id="sw">0</span></h3>
+ ${r.questions.map((q,i)=>`<div style="margin:16px 0"><b>Q${i+1} (${q.marks} marks).</b> ${esc(q.q)}<br>
+ ${q.type==='written'?`<textarea id="ans${i}" rows="4" placeholder="Write your answer…"></textarea>`
+ :q.options.map(o=>`<label style="display:block;font-weight:400;color:#16233f"><input type="radio" name="ans${i}" value="${esc(o)}" style="width:auto"> ${esc(o)}</label>`).join('')}</div>`).join('')}
+ <button class="btn gold" onclick="submitExam()">Submit Exam</button></div>`;
+ const tick=setInterval(()=>{if(!examState)return clearInterval(tick);examState.left--;
+  const t=$('#timer');if(!t)return clearInterval(tick);
+  t.textContent=`${Math.floor(examState.left/60)}:${String(examState.left%60).padStart(2,'0')}`;
+  $('#sw').textContent=examState.switches;
+  if(examState.left<=0){clearInterval(tick);submitExam()}},1000)}
+async function submitExam(){if(!examState)return;const answers={};
+ examState.questions.forEach((q,i)=>{answers[i]=q.type==='written'?($('#ans'+i)?.value||'')
+  :(document.querySelector(`input[name=ans${i}]:checked`)?.value||'')});
+ const r=await post(`/api/exams/${examState.id}/submit`,{attempt_id:examState.attempt,answers,tab_switches:examState.switches});
+ examState=null;document.onvisibilitychange=null;
+ $('#exambox').innerHTML=`<div class="msg">Submitted${r.auto_submitted?' (auto, time up)':''}. MCQ score: <b>${r.mcq_score}/${r.mcq_total}</b>. Written section: ${esc(r.written)}.</div>`}
+async function vNotices(){const n=await api('/api/notices');
+ app.innerHTML='<h2>Notices</h2>'+n.map(x=>`<div class="card" style="margin-bottom:12px"><h3>${esc(x.title)}</h3>
+ <div class="mut">${esc(x.created)} · ${esc(x.audience)}</div><p>${esc(x.body)}</p></div>`).join('')}
+function vProfile(){app.innerHTML=`<div class="card"><h3>My Profile</h3><div id="m"></div>
+ <label>Name</label><input id="pf_name" value="${esc(me.name)}"><label>Email</label><input value="${esc(me.email)}" disabled>
+ <label>Phone</label><input id="pf_phone" value="${esc(me.profile.phone||'')}"><label>Skills</label><input id="pf_skills" value="${esc(me.profile.skills||'')}">
+ <button class="btn gold" onclick="saveProfile()">Save</button></div>`}
+async function saveProfile(){await api('/api/auth/profile',{method:'PUT',body:JSON.stringify({name:$('#pf_name').value,
+ profile:{phone:$('#pf_phone').value,skills:$('#pf_skills').value}})});me=await api('/api/auth/me');nav();
+ $('#m').innerHTML='<div class="msg">Profile saved.</div>'}
+async function vAdmin(){const [s,apps,jobs,attempts,org]=await Promise.all([api('/api/admin/stats'),api('/api/admin/applications'),
+ api('/api/jobs?all=1'),api('/api/admin/attempts'),api('/api/org')]);
+ app.innerHTML=`<h2>HR Admin — Central Dashboard</h2><div class="stats">
+ ${[['Open Jobs',s.jobs],['Applications',s.applications],['Candidates',s.candidates],['Employees',s.employees]].map(([l,v])=>`<div class="stat"><b>${v}</b>${l}</div>`).join('')}</div>
+ <div class="card" style="margin:16px 0"><h3>Create Job</h3><div class="row">
+ <input id="nj_title" placeholder="Job title"><select id="nj_company">${org.companies.map(c=>`<option>${esc(c.name)}</option>`).join('')}</select>
+ <select id="nj_dept">${org.departments.map(d=>`<option>${esc(d.name)}</option>`).join('')}</select>
+ <input id="nj_loc" placeholder="Location" value="Dhaka"><input id="nj_vac" type="number" value="1" title="Vacancy">
+ <input id="nj_deadline" type="date"></div><textarea id="nj_desc" placeholder="Description"></textarea>
+ <button class="btn gold" onclick="createJob()">Publish Job</button>
+ <a class="btn ghost" style="text-decoration:none;padding:9px 16px;border-radius:9px" href="/api/admin/export.csv?token=${token}">⬇ Export Applicants CSV</a></div>
+ <h3>Applicants</h3><div class="row" style="margin-bottom:10px"><input id="aq" placeholder="Search name/email/ID…" oninput="filterApps()">
+ <select id="bulk"><option>Screening</option><option>Shortlisted</option><option>Exam</option><option>Interview</option><option>Offer</option><option>Hired</option><option>Rejected</option></select>
+ <button class="btn" onclick="bulkStatus()">Apply to selected</button></div>
+ <table id="apptable"><tr><th></th><th>ID</th><th>Candidate</th><th>Job</th><th>Status</th><th>CV</th><th>Actions</th></tr>
+ ${apps.map(a=>{const cv=JSON.parse(a.cv||'{}');return `<tr data-hay="${esc((a.candidate+' '+a.email+' '+a.app_id).toLowerCase())}">
+ <td><input type="checkbox" class="sel" value="${a.id}" style="width:auto"></td><td>${esc(a.app_id)}</td>
+ <td><b>${esc(a.candidate)}</b><br><span class="mut">${esc(a.email)}</span></td><td>${esc(a.job_title)}</td>
+ <td><span class="pill ${a.status==='Rejected'?'bad':'gold'}">${esc(a.status)}</span>${a.roll?`<br><span class="mut">${esc(a.roll)}</span>`:''}</td>
+ <td class="mut">${esc(cv.education||'')}<br>${esc(cv.skills||'')}${cv.expected_salary?`<br>Expected: BDT ${cv.expected_salary}`:''}</td>
+ <td><button class="btn ghost" onclick="scheduleInterview(${a.id})">Interview</button>
+ <button class="btn ghost" onclick="makeOffer(${a.id})">Offer</button></td></tr>`}).join('')}</table>
+ <h3 style="margin-top:24px">Jobs</h3><table><tr><th>Title</th><th>Company</th><th>Status</th><th>Vacancy</th><th></th></tr>
+ ${jobs.map(j=>`<tr><td>${esc(j.title)}</td><td>${esc(j.company)}</td><td>${esc(j.status)}</td><td>${j.vacancy}</td>
+ <td><button class="btn ghost" onclick="jobStatus(${j.id},'${j.status==='Published'?'Closed':'Published'}')">${j.status==='Published'?'Close':'Publish'}</button></td></tr>`).join('')}</table>
+ <h3 style="margin-top:24px">Exam Attempts (written marking queue)</h3>
+ <table><tr><th>Candidate</th><th>Exam</th><th>MCQ</th><th>Tab switches</th><th>Written marks</th><th></th></tr>
+ ${attempts.map(t=>`<tr><td>${esc(t.candidate)}</td><td>${esc(t.exam)}</td><td>${t.mcq_score??'—'}/${t.mcq_total??'—'}</td>
+ <td>${t.tab_switches}</td><td><input id="wm${t.id}" type="number" value="${t.written_marks??''}" style="width:80px"></td>
+ <td><button class="btn ghost" onclick="markWritten(${t.id})">Save</button></td></tr>`).join('')}</table>
+ <div class="card" style="margin-top:16px"><h3>Broadcast Notice</h3><input id="nt_title" placeholder="Title">
+ <textarea id="nt_body" placeholder="Message to candidates/employees"></textarea>
+ <button class="btn gold" onclick="sendNotice()">Send Notice</button></div><div id="adminmsg"></div>`}
+function filterApps(){const q=$('#aq').value.toLowerCase();
+ document.querySelectorAll('#apptable tr[data-hay]').forEach(tr=>tr.style.display=tr.dataset.hay.includes(q)?'':'none')}
+async function createJob(){await post('/api/jobs',{title:$('#nj_title').value,company:$('#nj_company').value,
+ department:$('#nj_dept').value,location:$('#nj_loc').value,vacancy:+$('#nj_vac').value,deadline:$('#nj_deadline').value,
+ description:$('#nj_desc').value,status:'Published'});go('admin')}
+async function jobStatus(id,s){await api('/api/jobs/'+id,{method:'PUT',body:JSON.stringify({status:s})});go('admin')}
+async function bulkStatus(){const ids=[...document.querySelectorAll('.sel:checked')].map(x=>+x.value);
+ const r=await post('/api/admin/applications/status',{ids,status:$('#bulk').value});
+ alert(r.changed+' application(s) moved to '+$('#bulk').value);go('admin')}
+async function scheduleInterview(id){const at=prompt('Interview date/time (e.g. 2026-12-22 11:00)');if(!at)return;
+ await post('/api/admin/interviews',{application_id:id,at});alert('Interview scheduled');go('admin')}
+async function makeOffer(id){const salary=prompt('Monthly salary (BDT)');if(!salary)return;
+ const joining=prompt('Joining date','2027-01-01');const r=await post('/api/admin/offers',{application_id:id,salary:+salary,joining});
+ const w=window.open('','_blank');w.document.write('<pre style="font-family:Georgia,serif;font-size:16px;padding:40px">'+esc(r.letter)+'</pre><button onclick="print()">Print</button>');go('admin')}
+async function markWritten(id){await post(`/api/admin/attempts/${id}/mark`,{written_marks:+$('#wm'+id).value});alert('Written marks saved')}
+async function sendNotice(){await post('/api/notices',{title:$('#nt_title').value,body:$('#nt_body').value});alert('Notice sent');go('notices')}
+async function vPeople(){const [emps,leaves,pay,att]=await Promise.all([api('/api/employees'),api('/api/leaves'),api('/api/payroll'),api('/api/attendance')]);
+ app.innerHTML=`<h2>People & Payroll</h2><h3>Employee Directory</h3>
+ <table><tr><th>Name</th><th>Designation</th><th>Department</th><th>Company</th><th>Attendance</th><th>Payslip</th></tr>
+ ${emps.map(e=>`<tr><td><b>${esc(e.name)}</b><br><span class="mut">${esc(e.email)}</span></td><td>${esc(e.designation)}</td>
+ <td>${esc(e.department)}</td><td>${esc(e.company)}</td>
+ <td><button class="btn ghost" onclick="attend(${e.id},'in')">Check in</button> <button class="btn ghost" onclick="attend(${e.id},'out')">Out</button></td>
+ <td><a href="/api/payroll/${e.id}/payslip" target="_blank">Payslip</a></td></tr>`).join('')}</table>
+ <p class="mut">Today: ${att.filter(a=>a.day===new Date().toISOString().slice(0,10)).map(a=>esc(a.name)+' in '+esc(a.check_in)+(a.check_out?' out '+esc(a.check_out):'')).join(' · ')||'no check-ins yet'}</p>
+ <h3>Leave</h3><div class="card"><div class="row"><select id="lv_emp">${emps.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>
+ <select id="lv_kind"><option>Casual</option><option>Sick</option><option>Earned</option></select>
+ <input id="lv_start" type="date"><input id="lv_end" type="date"><input id="lv_reason" placeholder="Reason">
+ <button class="btn gold" onclick="applyLeave()">Apply Leave</button></div></div>
+ <table style="margin-top:12px"><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th></th></tr>
+ ${leaves.map(l=>`<tr><td>${esc(l.name)}</td><td>${esc(l.kind)}</td><td>${esc(l.start)} → ${esc(l.end)}</td><td>${l.days}</td>
+ <td><span class="pill">${esc(l.status)}</span></td><td>${l.status==='Pending'?`<button class="btn ghost" onclick="leaveAct(${l.id},'approve')">Approve</button>
+ <button class="btn ghost" onclick="leaveAct(${l.id},'reject')">Reject</button>`:''}</td></tr>`).join('')}</table>
+ <h3>Payroll Summary (demo)</h3><table><tr><th>Employee</th><th>Basic</th><th>Allowances</th><th>Gross</th><th>Net</th></tr>
+ ${pay.map(e=>`<tr><td>${esc(e.name)}</td><td>BDT ${e.pay.basic.toLocaleString()}</td><td>BDT ${e.pay.allowances.toLocaleString()}</td>
+ <td>BDT ${e.pay.gross.toLocaleString()}</td><td><b>BDT ${e.pay.net.toLocaleString()}</b></td></tr>`).join('')}</table>`}
+async function attend(id,action){await post('/api/attendance',{employee_id:id,action});go('people')}
+async function applyLeave(){await post('/api/leaves',{employee_id:+$('#lv_emp').value,kind:$('#lv_kind').value,
+ start:$('#lv_start').value,end:$('#lv_end').value,reason:$('#lv_reason').value});go('people')}
+async function leaveAct(id,a){await post(`/api/leaves/${id}/${a}`,{});go('people')}
+(async()=>{if(token){try{me=await api('/api/auth/me')}catch{token=''}}nav();go('jobs')})();
+</script></body></html>
