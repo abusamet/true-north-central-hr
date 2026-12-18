@@ -940,3 +940,32 @@ class ShortlistTests(AdminAiTests):
         self.assertFalse(d["applied"]); self.assertGreaterEqual(d["count"],1)
         s,d=self.call("/api/staff/jobs/1/auto-shortlist","POST",{"min_profile":9999,"apply":True},t)
         self.assertEqual(d["count"],0)
+
+class UiRedesignTests(unittest.TestCase):
+    """v0.5.0 minimal responsive UI presence checks (no feature removal)."""
+    @classmethod
+    def setUpClass(cls):
+        import pathlib
+        cls.html = pathlib.Path(__file__).resolve().parent.parent.joinpath(
+            "static", "index.html").read_text(encoding="utf-8")
+    def test_responsive_breakpoints_and_touch_targets(self):
+        for marker in ["@media (max-width:1024px)", "@media (max-width:760px)",
+                       "min-height:48px", "font-size:16px", "overflow-x:hidden",
+                       "env(safe-area-inset-bottom)"]:
+            self.assertIn(marker, self.html)
+    def test_mobile_nav_bottom_and_hamburger(self):
+        for marker in ['id="bottomnav"', 'id="burger"', "toggleMenu", "closeMenu",
+                       'aria-label="Quick navigation"', "Skip to content"]:
+            self.assertIn(marker, self.html)
+    def test_skeleton_dark_and_language_preserved(self):
+        for marker in ["skeleton", "shimmer", "body.dark", "toggleDark",
+                       "toggleLang", "prefers-reduced-motion"]:
+            self.assertIn(marker, self.html)
+    def test_tables_scroll_and_staff_sidebar(self):
+        for marker in ["tblwrap", "MutationObserver", "aside[role=navigation]"]:
+            self.assertIn(marker, self.html)
+    def test_all_portal_views_still_present(self):
+        for fn in ["vJobs", "vLogin", "vGuest", "vExamPortal", "vCheckin",
+                   "vViva", "vExaminer", "vJoining", "vOrg", "vStaff",
+                   "vAdmin", "vPeople", "vMine", "vProfile", "vNotices"]:
+            self.assertIn("function " + fn, self.html)
