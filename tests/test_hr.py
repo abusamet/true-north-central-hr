@@ -705,3 +705,238 @@ class JoiningTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+class StaffV04PureTests(unittest.TestCase):
+    def test_perm_finance_payroll_only(self):
+        self.assertTrue(app.can_access("Finance","payroll")); self.assertFalse(app.can_access("Finance","employees"))
+    def test_perm_employee_self(self):
+        self.assertTrue(app.can_access("Employee","self")); self.assertFalse(app.can_access("Employee","payroll"))
+    def test_perm_super_all(self): self.assertTrue(app.can_access("Super Admin","settings"))
+    def test_geofence_inside(self):
+        self.assertTrue(app.geofence_check(23.8103,90.4125,23.8103,90.4125,200)["ok"])
+    def test_geofence_outside(self):
+        r=app.geofence_check(23.9,90.5,23.8103,90.4125,200); self.assertFalse(r["ok"]); self.assertGreater(r["distance_m"],200)
+    def test_geofence_no_location(self): self.assertFalse(app.geofence_check(None,None,0,0,200)["ok"])
+    def test_qr_token_verify(self):
+        t=app.qr_attendance_token("True North Digital","2026-12-18","s3cret")
+        self.assertTrue(app.verify_qr_token(t,"True North Digital","2026-12-18","s3cret"))
+    def test_qr_token_expired_next_day(self):
+        t=app.qr_attendance_token("True North Digital","2026-12-18","s3cret")
+        self.assertFalse(app.verify_qr_token(t,"True North Digital","2026-12-19","s3cret"))
+    def test_attendance_late(self):
+        f=app.attendance_flags("09:30:00","18:00:00"); self.assertTrue(f["is_late"]); self.assertEqual(f["late_min"],15)
+    def test_attendance_grace(self): self.assertFalse(app.attendance_flags("09:10:00","18:00:00")["is_late"])
+    def test_attendance_overtime_early(self):
+        f=app.attendance_flags("09:00:00","19:30:00"); self.assertEqual(f["overtime_min"],90)
+        self.assertEqual(app.attendance_flags("09:00:00","17:00:00")["early_leave_min"],60)
+    def test_weekly_off(self): self.assertTrue(app.is_weekly_off("2026-12-18","Friday"))
+    def test_leave_balance(self): self.assertEqual(app.leave_balance("Casual",3)["remaining"],7)
+    def test_emi(self): self.assertEqual(len(app.emi_schedule(12000,12)),12)
+    def test_final_settlement(self):
+        s=app.final_settlement(30000,30,20,5); self.assertEqual(s["notice_shortfall_days"],10)
+    def test_job_due(self):
+        self.assertTrue(app.job_due(0,60,7200)); self.assertFalse(app.job_due(7000,60,7200))
+        self.assertFalse(app.job_due(0,60,7200,enabled=False))
+    def test_expiry_levels(self):
+        self.assertEqual(app.expiry_alert_level(1),1); self.assertEqual(app.expiry_alert_level(5),7)
+        self.assertEqual(app.expiry_alert_level(20),30); self.assertIsNone(app.expiry_alert_level(60))
+    def test_match_score(self):
+        m=app.match_score({"skills":"Excel communication","education":"BBA"},{"title":"HR Executive","requirements":"Excel communication BBA"})
+        self.assertGreater(m["score"],50); self.assertIn("never auto-rejects",m["note"])
+    def test_duplicate_mobile(self):
+        d=app.duplicate_application([{"email":"x@y.com","cv":'{"phone":"01700000000"}'}],"a@b.com","01700000000")
+        self.assertTrue(d["duplicate"])
+    def test_merit(self): self.assertEqual(app.merit_score(100,100,100,100),100.0)
+    def test_examiner_payment(self): self.assertEqual(app.examiner_payment(10,50)["total"],500)
+    def test_third_examiner(self):
+        self.assertTrue(app.needs_third_examiner([10,35])); self.assertFalse(app.needs_third_examiner([10,20]))
+    def test_totp_roundtrip(self):
+        s=app.totp_secret(); self.assertTrue(app.verify_totp(s,app.totp_code(s)))
+        self.assertFalse(app.verify_totp(s,"000000" if app.totp_code(s)!="000000" else "111111"))
+    def test_rate_limit(self):
+        app._RATE.pop("t",None)
+        self.assertFalse(any(app.rate_limited("t",3,300,1000+i) for i in range(3)))
+        self.assertTrue(app.rate_limited("t",3,300,1004))
+    def test_print_doc_markers(self):
+        h=app.print_doc("Payslip","TN-1","<p>body</p>")
+        for x in ("TRUE","Reference:","Prepared by","Approved by","Authorized Signature","Confidential","@page","Print"): self.assertIn(x,h)
+    def test_admit_print_generic(self):
+        h=app.admit_card_print("Demo Candidate","TN-EXAM-0001","TN-2026-0001","HR Executive","True North Digital","18 Dec 2026 16:00","Online Portal","60 min","65")
+        for x in ("Candidate Photo","QR / Barcode","Instructions","Exam Roll ID"): self.assertIn(x,h)
+    def test_ics(self): self.assertIn("BEGIN:VEVENT",app.ics_event("Interview","2026-12-22 11:00","Dhaka"))
+
+class StaffV04ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app.init_db()
+        cls.srv=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+        cls.port=cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever,daemon=True).start()
+    @classmethod
+    def tearDownClass(cls): cls.srv.shutdown()
+    def call(self,*a,**k): return ApiTests.call(self,*a,**k)
+    def login(self,email,pw):
+        s,d=self.call("/api/auth/login","POST",{"email":email,"password":pw}); self.assertEqual(s,200); return d["token"]
+    def hr(self): return self.login("hr@truenorthdigital.tech","Hr@12345")
+    def admin(self): return self.login("admin@truenorthdigital.tech","Admin@123")
+    def test_dashboard(self):
+        s,d=self.call("/api/staff/dashboard",token=self.hr()); self.assertEqual(s,200)
+        self.assertIn("month_end_summary",d); self.assertIn("present_today",d)
+    def test_finance_forbidden_employees(self):
+        t=self.login("finance@truenorthdigital.tech","Finance@123")
+        s,d=self.call("/api/staff/employees",token=t); self.assertEqual(s,403)
+        s,d=self.call("/api/staff/payroll",token=t); self.assertEqual(s,200)
+    def test_employee_self_only(self):
+        t=self.login("employee@truenorthdigital.tech","Employee@123")
+        s,d=self.call("/api/staff/me",token=t); self.assertEqual(s,200); self.assertIsNotNone(d["employee"])
+        s,d=self.call("/api/staff/payroll",token=t); self.assertEqual(s,403)
+    def test_employee_crud_idcard(self):
+        t=self.hr(); s,d=self.call("/api/staff/employees","POST",{"name":"New Demo","email":"new@example.com","department":"Marketing","designation":"Exec","basic":30000},t)
+        self.assertEqual(s,200); eid=d["id"]
+        s,d=self.call(f"/api/staff/employees/{eid}","PUT",{"status":"On Leave"},t); self.assertEqual(d["status"],"On Leave")
+        s,d=self.call(f"/api/staff/employees/{eid}/id-card",token=t); self.assertEqual(s,200)
+    def test_qr_flow_geofence(self):
+        hr=self.hr(); s,d=self.call("/api/staff/attendance/qr",token=hr); tok=d["token"]
+        emp=self.login("employee@truenorthdigital.tech","Employee@123")
+        s,d=self.call("/api/staff/attendance/qr-scan","POST",{"token":"BAD","lat":23.8103,"lng":90.4125},emp); self.assertEqual(s,403)
+        s,d=self.call("/api/staff/attendance/qr-scan","POST",{"token":tok,"lat":23.9,"lng":90.5},emp); self.assertEqual(s,403)
+        s,d=self.call("/api/staff/attendance/qr-scan","POST",{"token":tok,"lat":23.9,"lng":90.5,"override_reason":"client site"},emp); self.assertEqual(s,202)
+        s,d=self.call("/api/staff/attendance/qr-scan","POST",{"token":tok,"lat":23.8103,"lng":90.4125},emp); self.assertEqual(s,200)
+    def test_biometric_import_dedupe(self):
+        t=self.hr(); csv="employee_id,timestamp,type\n2,2026-12-17 09:05:00,in\n2,2026-12-17 09:05:00,in\n"
+        s,d=self.call("/api/staff/attendance/import","POST",{"csv":csv},t)
+        self.assertEqual(d["imported"],1); self.assertEqual(d["skipped_duplicates"],1)
+    def test_correction_flow(self):
+        emp=self.login("employee@truenorthdigital.tech","Employee@123")
+        s,d=self.call("/api/staff/attendance/corrections","POST",{"day":"2026-12-16","requested_in":"09:00:00","reason":"forgot"},emp)
+        cid=d["id"]; s,d=self.call(f"/api/staff/attendance/corrections/{cid}/approve","POST",{},self.hr())
+        self.assertEqual(d["status"],"Approved")
+    def test_leave_balance_and_dept_scope(self):
+        s,d=self.call("/api/staff/leaves/balance/1",token=self.hr()); self.assertEqual(len(d),3)
+        head=self.login("head@truenorthdigital.tech","Head@123")
+        s,d=self.call("/api/staff/leaves","POST",{"employee_id":2,"kind":"Casual","start":"2026-12-28","end":"2026-12-28"},self.hr())
+        lid=d["id"]; s,d=self.call(f"/api/staff/leaves/{lid}/approve","POST",{},head); self.assertEqual(s,403)
+    def test_payroll_run_pay_payslip(self):
+        t=self.login("finance@truenorthdigital.tech","Finance@123")
+        s,d=self.call("/api/staff/payroll/run","POST",{"month":"2026-12"},t); self.assertEqual(s,200); self.assertGreater(d["total"],0)
+        s,d=self.call("/api/staff/payroll?month=2026-12",token=t); item=d["items"][0]
+        s,d=self.call(f"/api/staff/payroll/items/{item['id']}/pay","POST",{},t); self.assertEqual(d["status"],"Paid")
+        s,d=self.call(f"/api/staff/payroll/items/{item['id']}/payslip",token=t); self.assertEqual(s,200)
+    def test_pipeline_merit(self):
+        t=self.hr(); s,d=self.call("/api/staff/pipeline",token=t); self.assertIn("counts",d)
+        s,d=self.call("/api/staff/merit",token=t); self.assertIn("merit_list",d)
+    def test_exam_mgmt_pin_rotate(self):
+        t=self.hr(); s,d=self.call("/api/staff/exams/1/hall-pin","POST",{},t); self.assertIn("hall_pin",d)
+        s,d=self.call("/api/staff/exams/1/selection-only","POST",{"selection_only":True},t); self.assertTrue(d["selection_only"])
+    def test_hrms_modules(self):
+        t=self.hr()
+        for kind in ("appraisal","training","asset","document","expense","loan","ticket","disciplinary","promotion","resignation","letter"):
+            s,d=self.call("/api/staff/hrms","POST",{"kind":kind,"title":kind+" demo","employee_id":1,"data":{"amount":12000,"months":12,"expiry":"2027-01-05"}},t)
+            self.assertEqual(s,200,kind)
+            if kind=="loan": self.assertEqual(len(d["data"]["emi_schedule"]),12)
+            if kind=="resignation": self.assertIn("final_settlement",d["data"])
+        s,d=self.call("/api/staff/hrms?kind=document",token=t); self.assertIn("expiry_alerts",d)
+    def test_approvals_inbox(self):
+        s,d=self.call("/api/staff/approvals",token=self.hr()); self.assertIn("pending",d)
+    def test_automation_jobs_run_toggle(self):
+        t=self.hr(); s,d=self.call("/api/staff/automation",token=t); self.assertGreaterEqual(len(d["jobs"]),13)
+        s,d=self.call("/api/staff/automation/jobs/auto-absent/run","POST",{},t); self.assertEqual(s,200)
+        s,d=self.call("/api/staff/automation/jobs/birthday-anniversary/run","POST",{},t); self.assertEqual(s,200)
+        s,d=self.call("/api/staff/automation/rules/1/toggle","POST",{},t); self.assertIn("enabled",d)
+        s,d=self.call("/api/staff/automation/outbox/send","POST",{},t); self.assertIn("dry_run",d)
+    def test_month_pack_generate_archive_delta(self):
+        t=self.admin(); s,d=self.call("/api/staff/month-pack/generate","POST",{"month":"2026-12"},t); self.assertEqual(s,200)
+        s,d=self.call("/api/staff/month-pack?month=2026-12",token=t)
+        self.assertIn("2026-12",d["archive"]); self.assertIn("deltas",d); self.assertIn("attendance_percent",d["pack"])
+        s,d=self.call("/api/staff/month-pack?month=2026-12&format=print",token=t); self.assertEqual(s,200)
+    def test_reports_search_backup(self):
+        t=self.admin(); s,d=self.call("/api/staff/reports",token=t); self.assertIn("attrition",d)
+        s,d=self.call("/api/staff/search?q=demo",token=t); self.assertIn("employees",d)
+        s,d=self.call("/api/staff/backup",token=t); self.assertIn("backup",d)
+        s,d=self.call("/api/staff/backup","POST",{"backup":d["backup"]},t); self.assertGreater(d["restored"],0)
+    def test_settings_users_sessions_totp(self):
+        t=self.admin(); s,d=self.call("/api/staff/settings","PUT",{"settings":{"grace_min":"20"}},t)
+        self.assertEqual(d["grace_min"],"20")
+        s,d=self.call("/api/staff/sessions",token=t); self.assertGreater(len(d),0)
+        s,d=self.call("/api/staff/totp/enable","POST",{},t); secret=d["secret"]
+        s,d=self.call("/api/staff/totp/verify","POST",{"code":app.totp_code(secret)},t); self.assertTrue(d["ok"])
+    def test_public_pages_and_job_deeplink(self):
+        for path in ("/faq","/privacy","/terms","/status","/manifest.webmanifest","/job/1"):
+            s,d=self.call(path); self.assertEqual(s,200,path)
+    def test_expired_circular_cannot_apply(self):
+        t=self.hr(); s,d=self.call("/api/jobs","POST",{"title":"Expired Role","deadline":"2020-01-01","status":"Published"},t)
+        cand=self.login("candidate@example.com","Candidate@123")
+        jobs=self.call("/api/jobs?all=1",token=t)[1]; jid=[j for j in jobs if j["title"]=="Expired Role"][0]["id"]
+        s,d=self.call("/api/apply","POST",{"job_id":jid,"cv":{}},cand); self.assertEqual(s,410)
+    def test_examiner_payments(self):
+        t=self.login("finance@truenorthdigital.tech","Finance@123")
+        s,d=self.call("/api/staff/examiner-payments",token=t); self.assertIn("settlements",d)
+
+class AdminAiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app.init_db(); cls.srv=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+        cls.port=cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever,daemon=True).start()
+    @classmethod
+    def tearDownClass(cls): cls.srv.shutdown()
+    def call(self,*a,**k): return ApiTests.call(self,*a,**k)
+    def login(self,email,pw):
+        s,d=self.call("/api/auth/login","POST",{"email":email,"password":pw}); self.assertEqual(s,200); return d["token"]
+    def hr(self): return self.login("hr@truenorthdigital.tech","Hr@12345")
+    def test_ai_headcount_banglish(self):
+        s,d=self.call("/api/staff/ai/chat","POST",{"message":"Headcount koyjon?"},self.hr())
+        self.assertEqual(d["intent"],"headcount"); self.assertIn("active employees",d["answer"])
+    def test_ai_payroll_answer(self):
+        s,d=self.call("/api/staff/ai/chat","POST",{"message":"payroll total koto?"},self.hr())
+        self.assertEqual(d["intent"],"payroll")
+    def test_ai_insights(self):
+        s,d=self.call("/api/staff/ai/insights",token=self.hr()); self.assertIn("summary",d)
+    def test_ai_action_confirmation_flow(self):
+        t=self.hr()
+        self.call("/api/staff/leaves","POST",{"employee_id":3,"kind":"Sick","start":"2026-12-29","end":"2026-12-29"},t)
+        s,d=self.call("/api/staff/ai/chat","POST",{"message":"approve leave"},t)
+        self.assertTrue(d["needs_confirmation"])
+        s,d=self.call("/api/staff/ai/chat","POST",{"confirm":True,"action":d["action"]},t)
+        self.assertIn("Done",d["answer"])
+    def test_ai_permission_gate(self):
+        emp=self.login("employee@truenorthdigital.tech","Employee@123")
+        s,d=self.call("/api/staff/ai/chat","POST",{"message":"headcount"},emp); self.assertEqual(s,403)
+    def test_ai_history(self):
+        t=self.hr(); self.call("/api/staff/ai/chat","POST",{"message":"attendance report"},t)
+        s,d=self.call("/api/staff/ai/history",token=t); self.assertGreater(len(d),0)
+
+class CrudTests(AdminAiTests):
+    def test_crud_edit_softdelete_restore_bulk(self):
+        t=self.hr()
+        s,d=self.call("/api/staff/crud/employees","PUT",{"id":2,"designation":"Senior Developer"},t); self.assertEqual(s,200)
+        s,d=self.call("/api/staff/crud/employees",token=t)
+        self.assertEqual([e for e in d if e["id"]==2][0]["designation"],"Senior Developer")
+        s,d=self.call("/api/staff/crud/notices","POST",{"bulk":True,"ids":[1],"action":"delete"},t); self.assertEqual(d["count"],1)
+        s,d=self.call("/api/staff/trash",token=t); self.assertTrue(any(x["table"]=="notices" for x in d["trash"]))
+        s,d=self.call("/api/staff/crud/notices/1/restore","POST",{},t); self.assertTrue(d["restored"])
+        s,d=self.call("/api/staff/crud/employees","DELETE",{"id":3},t); self.assertTrue(d["soft_deleted"])
+        s,d=self.call("/api/staff/employees",token=t); self.assertFalse(any(e["id"]==3 for e in d))
+        self.call("/api/staff/crud/employees/3/restore","POST",{},t)
+    def test_crud_permission_denial(self):
+        emp=self.login("employee@truenorthdigital.tech","Employee@123")
+        s,d=self.call("/api/staff/crud/employees","DELETE",{"id":1},emp); self.assertEqual(s,403)
+
+class ShortlistTests(AdminAiTests):
+    def test_shortlist_and_downloads(self):
+        t=self.hr()
+        s,d=self.call("/api/staff/jobs/1/applicants",token=t); self.assertEqual(s,200); self.assertTrue(d["applicants"])
+        aid=d["applicants"][0]["id"]
+        s,d=self.call("/api/staff/applicants/shortlist","POST",{"ids":[aid]},t); self.assertEqual(d["shortlisted"],1)
+        s,d=self.call("/api/staff/jobs/1/shortlisted.csv",token=t)
+        self.assertIn("name,mobile,email,profile_score,match,stage,code",d)
+        s,d=self.call("/api/staff/jobs/1/shortlisted.html",token=t)
+        self.assertIn("Shortlisted Candidates",d); self.assertIn("Prepared by",d)
+        s,d=self.call(f"/api/staff/applicants/{aid}/cv",token=t); self.assertIn("Candidate CV",d)
+        s,d=self.call(f"/api/staff/applicants/cv-pack?ids={aid}",token=t); self.assertIn("Bulk CV Pack",d)
+    def test_auto_shortlist_preview_apply(self):
+        t=self.hr()
+        s,d=self.call("/api/staff/jobs/1/auto-shortlist","POST",{"min_profile":0,"apply":False},t)
+        self.assertFalse(d["applied"]); self.assertGreaterEqual(d["count"],1)
+        s,d=self.call("/api/staff/jobs/1/auto-shortlist","POST",{"min_profile":9999,"apply":True},t)
+        self.assertEqual(d["count"],0)
