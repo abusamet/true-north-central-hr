@@ -26,13 +26,26 @@ th,td{padding:9px 12px;border-bottom:1px solid #e6ebf5;text-align:left;font-size
 .stat b{font-size:30px;color:var(--navy);display:block}.hidden{display:none}.msg{padding:12px;border-radius:10px;background:#e2f2e8;margin:12px 0}
 .admit{border:2px dashed var(--gold);border-radius:14px;padding:18px;background:#fffdf4}
 footer{text-align:center;color:var(--mut);padding:24px;font-size:13px}
+footer a{color:var(--navy);font-weight:600;text-decoration:none;margin:0 8px;cursor:pointer}
+.count{display:flex;gap:10px;justify-content:center;margin:14px 0}.count div{background:var(--navy);color:#fff;border-radius:12px;padding:12px 16px;text-align:center;min-width:72px}
+.count b{font-size:28px;display:block}.count span{font-size:11px;letter-spacing:1px;color:#c9d6ef}
+.warn{background:#fbe7e5;border:1px solid #e5a49e;border-radius:12px;padding:14px;margin:12px 0}
+.notice{background:#fff7dd;border:1px solid #e8d28a;border-radius:12px;padding:14px;margin:12px 0}
+#lockoverlay{position:fixed;inset:0;background:rgba(10,31,68,.97);color:#fff;z-index:99;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
+#lockoverlay b{font-size:64px;color:var(--gold);display:block}
+.orggroup{border-left:4px solid var(--gold);padding-left:14px;margin:14px 0}
 </style></head><body>
 <header><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div>
 <nav id="nav"></nav></header>
 <div class="hero" id="hero"><h1>Build your career with <span>True North</span></h1>
 <p>One central portal for every True North company — discover roles, apply in minutes, track your journey from application to offer.</p></div>
 <main class="wrap" id="app"></main>
-<footer>True North Central HR · Sandbox demo with fictional data · © 2026 Abu Samet Ibna Haque</footer>
+<footer><div style="margin-bottom:8px">
+<a onclick="go('login')">Staff Sign In</a><a onclick="go('jobs')">Careers</a><a onclick="go('examportal')">Online MCQ Exam</a><a onclick="go('viva')">Viva Guest</a><a onclick="go('examiner')">External Examiner</a><a onclick="go('joining')">Joining &amp; Onboarding</a></div>
+© 2026 True North Digital Central HR &amp; Administration · Sandbox demo with fictional data · Abu Samet Ibna Haque</footer>
+<div id="lockoverlay"><div><h2>⚠ Exam Screen Locked</h2>
+<p>You left the exam screen. Return now — this is your 5-second final warning.<br>
+Staying away, or leaving a second time, auto-submits your single attempt.</p><b id="lockcount">5</b></div></div>
 <script>
 let token=localStorage.getItem('tnhr_token')||'', me=null, view='jobs', examState=null;
 const $=s=>document.querySelector(s), app=$('#app');
@@ -41,14 +54,14 @@ async function api(p,opt={}){const r=await fetch(p,{headers:{'Content-Type':'app
  const t=await r.text(); let d; try{d=JSON.parse(t)}catch{d=t}
  if(!r.ok) throw new Error(d.error||t); return d}
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
-function nav(){const items=[['jobs','Jobs'],['guest','Guest Dashboard'],['checkin','Exam Check-In'],['viva','Viva Panel'],['examiner','Examiner'],['joining','Joining'],['notices','Notices']];
+function nav(){const items=[['jobs','Jobs'],['guest','Guest Dashboard'],['examportal','Online MCQ Exam'],['checkin','Written & Status'],['viva','Viva Panel'],['examiner','Examiner'],['joining','Joining'],['org','Org Chart'],['notices','Notices']];
  if(me){items.push(['mine','My Applications'],['exam','Exam'],['profile','Profile']);
   if(me.role!=='Candidate')items.push(['admin','HR Admin'],['people','People & Payroll'])}
- items.push(me?['logout','Logout ('+me.name.split(' ')[0]+')']:['login','Login / Register']);
+ items.push(me?['logout','Logout ('+me.name.split(' ')[0]+')']:['login','Staff Sign In']);
  $('#nav').innerHTML=items.map(([v,l])=>`<button class="${view===v?'on':''}" onclick="go('${v}')">${esc(l)}</button>`).join('')}
 async function go(v){if(v==='logout'){token='';me=null;localStorage.removeItem('tnhr_token');v='jobs'}view=v;nav();
  $('#hero').style.display=v==='jobs'?'block':'none';
- try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining}[v]||vJobs)()}
+ try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining,examportal:vExamPortal,org:vOrg}[v]||vJobs)()}
  catch(e){app.innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
 async function vJobs(){const org=await api('/api/org');
  app.innerHTML=`<div class="card" style="margin-bottom:16px"><div class="row">
@@ -59,7 +72,13 @@ async function vJobs(){const org=await api('/api/org');
  <div id="portals"></div>`;
  searchJobs();loadPortals()}
 async function loadPortals(){try{const p=await api('/api/portals');
- $('#portals').innerHTML=`<h2 style="margin-top:36px">Central HR Portals</h2><div class="grid">
+ $('#portals').innerHTML=`<h2 style="margin-top:36px">Public Portals</h2>
+ <div class="row" style="margin-bottom:18px">
+ <button class="btn gold" onclick="go('jobs')">Careers — Apply Online</button>
+ <button class="btn" onclick="go('examportal')">Take Online MCQ Test</button>
+ <button class="btn" onclick="go('viva')">Viva Guest Portal</button>
+ <button class="btn" onclick="go('examiner')">External Examiner Portal</button></div>
+ <h2>Central HR Portals</h2><div class="grid">
  ${p.portals.map(x=>`<div class="card"><h3>${esc(x.name)}</h3><p class="mut">${esc(x.tagline)}</p>
  <button class="btn gold" onclick="go('${x.view}')">Open Portal</button></div>`).join('')}</div>
  <h2 style="margin-top:32px">Our Operating Companies</h2><div class="grid">
@@ -93,20 +112,57 @@ async function submitApply(id){try{const r=await post('/api/apply',{job_id:id,cv
  expected_salary:+$('#cv_sal').value||null,joining:$('#cv_join').value}});
  app.innerHTML=`<div class="msg">Application submitted! Your Application ID is <b>${r.app_id}</b>. Track it in My Applications.</div>
  <button class="btn" onclick="go('mine')">View My Applications</button>`}catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
-function vLogin(){app.innerHTML=`<div class="row"><div class="card"><h3>Login</h3><div id="m"></div>
- <label>Email</label><input id="li_email" value="candidate@example.com"><label>Password</label><input id="li_pw" type="password" value="Candidate@123">
- <button class="btn gold" onclick="doLogin()">Login</button>
+function vLogin(){app.innerHTML=`<h2>Staff Authentication</h2><div class="row">
+ <div class="card"><h3>Unified Sign-In</h3><div id="m"></div>
+ <p class="mut">One sign-in for Staff, Viva Panelists and Written Examiners — use your assigned User ID or email.</p>
+ <button class="btn ghost" id="googlebtn" style="width:100%" onclick="googleSignIn()">Sign in with Google</button>
+ <p class="mut" id="googlenote">Checking Google sign-in setup…</p>
+ <label>Email or Username / User ID</label><input id="li_email" placeholder="hr.manager or hr@truenorthdigital.tech or PANEL-001">
+ <label>Password</label><div class="row" style="flex-wrap:nowrap"><input id="li_pw" type="password">
+ <button class="btn ghost" style="flex:0 0 auto" onclick="togglePw('li_pw',this)">👁 Show</button></div>
+ <button class="btn gold" onclick="doUnifiedLogin()">Sign In</button>
+ <p class="mut">Newly hired staff: your initial password is your registered mobile number — you must change it on first login.</p>
+ <p class="mut">New staff? <a href="#" onclick="document.getElementById('staffreg').scrollIntoView({behavior:'smooth'});return false"><b>Register here</b></a> (Super Admin activation required).</p>
  <p class="mut">Sandbox demo accounts are listed in the README.</p></div>
  <div class="card"><h3>Create candidate account</h3><label>Full name</label><input id="rg_name">
  <label>Email</label><input id="rg_email"><label>Password (8+ chars)</label><input id="rg_pw" type="password">
- <button class="btn" onclick="doRegister()">Register</button></div></div>
- <div class="card" style="margin-top:16px"><h3>Staff self-registration</h3><div id="sm"></div>
+ <button class="btn" onclick="doRegister()">Register</button>
+ <div class="notice" style="margin-top:16px"><b>IT Auth Setup</b><br>
+ Staff accounts are created/activated by Central HR (Settings &amp; Users). Google sign-in needs
+ <code>GOOGLE_CLIENT_ID</code> configured by IT; until then use manual sign-in.
+ Panelists/examiners sign in with their assigned User ID + passcode above.</div></div></div>
+ <div class="card" id="staffreg" style="margin-top:16px"><h3>New staff registration</h3><div id="sm"></div>
  <p class="mut">For True North employees. Your account activates after Super Admin approval.</p>
  <div class="row"><div><label>Full name</label><input id="st_name"></div><div><label>Work email</label><input id="st_email"></div>
  <div><label>Password (8+ chars)</label><input id="st_pw" type="password"></div>
  <div><label>Role</label><select id="st_role"><option>Employee</option><option>HR Admin</option><option>Dept Head</option><option>Finance</option><option>Super Admin</option></select></div>
  <div><label>Department</label><input id="st_dept"></div></div>
- <button class="btn gold" onclick="doStaffRegister()">Request Staff Account</button></div>`}
+ <button class="btn gold" onclick="doStaffRegister()">Request Staff Account</button></div>`;
+ api('/api/auth/google/config').then(c=>{const b=$('#googlebtn'),n=$('#googlenote');if(!b)return;
+  if(c.configured){n.textContent=c.note}else{b.disabled=true;b.textContent='Sign in with Google (not configured — demo)';
+  b.style.opacity=.55;n.textContent=c.note}}).catch(()=>{})}
+function togglePw(id,btn){const i=document.getElementById(id);const show=i.type==='password';
+ i.type=show?'text':'password';btn.textContent=show?'🙈 Hide':'👁 Show'}
+async function googleSignIn(){try{await post('/api/auth/google',{})}catch(e){alert(e.message)}}
+async function doUnifiedLogin(){try{const r=await post('/api/auth/unified-login',
+ {identifier:$('#li_email').value,password:$('#li_pw').value});
+ if(r.kind==='viva_panelist'){panelToken=r.token;go('viva');setTimeout(()=>{$('#p_code').value=r.user.code;
+  $('#gout').innerHTML='<div class="msg">Signed in as panelist '+esc(r.user.code)+' — enter passcode above to load sessions, or it is already verified.</div>'},50);return}
+ if(r.kind==='written_examiner'){examinerToken=r.token;go('examiner');return}
+ token=r.token;me=r.user;localStorage.setItem('tnhr_token',token);
+ if(r.must_change_password)return vChangePassword();
+ go(me.role==='Candidate'?'mine':'admin')}
+ catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
+function vChangePassword(){app.innerHTML=`<div class="card" style="max-width:520px;margin:auto">
+ <h3>Change your initial password</h3><div id="m"></div>
+ <p class="mut">Your initial password was your registered mobile number. Set a new password to continue.</p>
+ <label>Current password (mobile number)</label><input id="cp_cur" type="password">
+ <label>New password (8+ chars)</label><input id="cp_new" type="password">
+ <button class="btn gold" onclick="doChangePassword()">Change Password</button></div>`}
+async function doChangePassword(){try{await post('/api/auth/change-password',
+ {current_password:$('#cp_cur').value,new_password:$('#cp_new').value});
+ app.innerHTML='<div class="msg">✅ Password changed.</div>';setTimeout(()=>go(me.role==='Candidate'?'mine':'admin'),600)}
+ catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
 async function doStaffRegister(){try{const r=await post('/api/auth/staff-register',{name:$('#st_name').value,
  email:$('#st_email').value,password:$('#st_pw').value,role:$('#st_role').value,department:$('#st_dept').value});
  $('#sm').innerHTML=`<div class="msg">✅ ${esc(r.note)}</div>`}
@@ -123,9 +179,9 @@ async function vMine(){const apps=await api('/api/my/applications');
  <span class="pill ${a.status==='Rejected'?'bad':'ok'}">${esc(a.status)}</span></h3>
  <div class="mut">${esc(a.company)} · ${esc(a.department)} · Applied ${esc(a.created)}</div>
  <div class="pipe">${PIPE.map(s=>`<span class="${PIPE.indexOf(s)<PIPE.indexOf(a.status)?'done':s===a.status?'now':''}">${s}</span>`).join('')}</div>
- ${a.roll?`<div class="admit"><b>🎫 Admit Card</b><br>Roll: <b>${esc(a.roll)}</b> · Exam: ${esc(a.exam_at)}<br>
- <span class="mut">Instructions: log in 15 minutes early, keep this admit card ready, one tab only, submit before the timer ends.</span><br>
- <button class="btn gold" onclick="go('exam')">Go to Exam</button></div>`:''}</div>`).join('')
+ <div id="admits-${a.id}"><button class="btn ghost" onclick="loadMyAdmits(${a.id})">🎫 Exam Admit Cards</button>
+ <span class="mut">Unlock sequentially as you qualify each stage.</span></div>
+ <button class="btn gold" onclick="go('examportal')">Open Exam Waiting Room</button></div>`).join('')
  :'<p>No applications yet. <button class="btn" onclick="go(\'jobs\')">Browse jobs</button></p>')}
 async function vExam(){const exams=await api('/api/exams');
  app.innerHTML='<h2>Online Exam</h2><p class="mut">Proctoring-lite: tab switches are counted and reported to HR. Please stay in this tab, ideally fullscreen.</p>'+
@@ -195,7 +251,7 @@ async function vAdmin(){const [s,apps,jobs,attempts,org]=await Promise.all([api(
  <div class="card" style="margin-top:16px"><h3>Broadcast Notice</h3><input id="nt_title" placeholder="Title">
  <textarea id="nt_body" placeholder="Message to candidates/employees"></textarea>
  <button class="btn gold" onclick="sendNotice()">Send Notice</button></div><div id="pendingstaff"></div><div id="adminmsg"></div>`;
- loadPendingStaff()}
+ loadPendingStaff();loadExamAdmin()}
 async function loadPendingStaff(){if(!me||me.role!=='Super Admin')return;
  try{const p=await api('/api/admin/staff-pending');
  $('#pendingstaff').innerHTML='<h3 style="margin-top:24px">Staff Activation Queue</h3>'+(p.length?
@@ -227,7 +283,9 @@ async function vPeople(){const [emps,leaves,pay,att]=await Promise.all([api('/ap
  ${emps.map(e=>`<tr><td><b>${esc(e.name)}</b><br><span class="mut">${esc(e.email)}</span></td><td>${esc(e.designation)}</td>
  <td>${esc(e.department)}</td><td>${esc(e.company)}</td>
  <td><button class="btn ghost" onclick="attend(${e.id},'in')">Check in</button> <button class="btn ghost" onclick="attend(${e.id},'out')">Out</button></td>
- <td><a href="/api/payroll/${e.id}/payslip" target="_blank">Payslip</a></td></tr>`).join('')}</table>
+ <td><a href="/api/payroll/${e.id}/payslip" target="_blank">Payslip</a>
+ <button class="btn ghost" onclick="transferEmp(${e.id})">Transfer</button>
+ <button class="btn ghost" onclick="empHistory(${e.id})">History</button></td></tr>`).join('')}</table>
  <p class="mut">Today: ${att.filter(a=>a.day===new Date().toISOString().slice(0,10)).map(a=>esc(a.name)+' in '+esc(a.check_in)+(a.check_out?' out '+esc(a.check_out):'')).join(' · ')||'no check-ins yet'}</p>
  <h3>Leave</h3><div class="card"><div class="row"><select id="lv_emp">${emps.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>
  <select id="lv_kind"><option>Casual</option><option>Sick</option><option>Earned</option></select>
@@ -247,7 +305,9 @@ async function leaveAct(id,a){await post(`/api/leaves/${id}/${a}`,{});go('people
 function strengthHtml(s){if(!s)return '';return `<div style="margin:12px 0"><b>Application Profile Strength: ${s.score}/100</b>
  <span class="pill gold">${esc(s.label)}</span><div style="background:#e6ebf5;border-radius:8px;height:12px;margin:6px 0">
  <div style="width:${s.score}%;background:linear-gradient(90deg,var(--navy),var(--gold));height:12px;border-radius:8px"></div></div>
- ${Object.entries(s.categories).map(([k,v])=>`<span class="pill">${k} ${v.score}/${v.max}</span>`).join('')}
+ ${Object.entries(s.categories).map(([k,v])=>`<div style="margin:6px 0"><span class="pill">${k} ${v.score}/${v.max} pts</span>
+ ${v.complete?'<span class="pill ok">✓ Complete</span>':''}
+ <span class="mut">${(v.details||[]).map(d=>`${d.earned?'✓':'○'} ${esc(d.detail)}`).join(' · ')}</span></div>`).join('')}
  ${s.boosts.length?`<p class="mut"><b>Boost your profile:</b> ${s.boosts.slice(0,3).map(b=>esc(b.prompt)+' (+'+b.points+')').join(' · ')}</p>`:''}
  <p class="mut">Strength is guidance only — it never blocks you from applying.</p></div>`}
 function guestForm(title,btn,fn){return `<div class="card" style="max-width:520px;margin:auto"><h3>${title}</h3><div id="gm"></div>
@@ -256,18 +316,84 @@ function guestForm(title,btn,fn){return `<div class="card" style="max-width:520p
  <button class="btn gold" onclick="${fn}()">${btn}</button></div><div id="gout" style="margin-top:16px"></div>`}
 const gCred=()=>({code:$('#g_code').value,mobile:$('#g_mobile').value});
 function gErr(e){$('#gm').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}
-function vGuest(){app.innerHTML='<h2>Guest Dashboard</h2><p class="mut">Track your application without a password — just your Application Code and mobile.</p>'+guestForm('Guest sign-in','View Dashboard','doGuest')}
-async function doGuest(){try{const r=await post('/api/guest/login',gCred());const d=r.dashboard;
- $('#gout').innerHTML=`<div class="card"><h3>${esc(d.candidate)} <span class="pill gold">${esc(d.app_id)}</span>
- <span class="pill ok">${esc(d.status)}</span></h3><div class="mut">${esc(d.job_title)} · ${esc(d.company)} · ${esc(d.department)}</div>
- <div class="pipe">${PIPE.map(s=>`<span class="${PIPE.indexOf(s)<PIPE.indexOf(d.status)?'done':s===d.status?'now':''}">${s}</span>`).join('')}</div>
- ${d.roll?`<div class="admit"><b>🎫 Admit Card</b> — Roll <b>${esc(d.roll)}</b> · Exam ${esc(d.exam_at)}</div>`:''}
- ${strengthHtml(d.profile_strength)}
- ${d.checkin?`<p class="mut">✅ Exam checked in at ${esc(d.checkin.checked_at)}</p>`:''}</div>`}catch(e){gErr(e)}}
+let guestCred=null,guestData=null,guestTab='applications';
+function vGuest(){app.innerHTML='<h2>Guest Candidate Dashboard</h2><p class="mut">Track your application without a password — just your Application Code and mobile.</p>'+guestForm('Guest sign-in','View Dashboard','doGuest')}
+async function doGuest(){try{guestCred=gCred();const r=await post('/api/guest/login',guestCred);
+ guestData=r.dashboard;renderGuest()}catch(e){gErr(e)}}
+async function refreshGuest(){try{const r=await post('/api/guest/login',guestCred);
+ guestData=r.dashboard;renderGuest()}catch(e){alert(e.message)}}
+function guestSignOut(){guestCred=null;guestData=null;vGuest()}
+function renderGuest(){const d=guestData,h=d.profile_header,t=d.tabs;
+ const initials=h.name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
+ app.innerHTML=`<div class="card"><div class="row" style="align-items:center">
+ ${h.photo?`<img src="${esc(h.photo)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;flex:0 0 auto">`
+ :`<div style="width:64px;height:64px;border-radius:50%;background:var(--navy);color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;flex:0 0 auto">${esc(initials)}</div>`}
+ <div><h3 style="margin:0">${esc(h.name)}</h3><span class="pill gold">${esc(h.account_type)}</span>
+ <div class="mut">Login email: ${esc(h.login_email)}</div>
+ <div class="mut">${esc(h.conversion_note)}</div></div>
+ <div style="flex:0 0 auto"><button class="btn gold" onclick="refreshGuest()">⟳ Refresh Status</button>
+ <button class="btn ghost" onclick="guestSignOut()">Sign Out</button></div></div>
+ <div class="notice">📣 ${esc(d.live_updates)}</div>
+ <div class="row" style="margin-top:10px">
+ <button class="btn ${guestTab==='applications'?'gold':'ghost'}" onclick="guestTab='applications';renderGuest()">My Applications &amp; Shortlisting (${t.applications.count})</button>
+ <button class="btn ${guestTab==='circulars'?'gold':'ghost'}" onclick="guestTab='circulars';renderGuest()">Upcoming &amp; Open Circulars (${t.circulars.count})</button>
+ <button class="btn ${guestTab==='master'?'gold':'ghost'}" onclick="guestTab='master';renderGuest()">My Master CV (For Future Posts)</button></div>
+ <div id="gtab" style="margin-top:16px"></div></div>`;
+ const el=$('#gtab');
+ if(guestTab==='applications'){el.innerHTML=t.applications.items.map(a=>`<div class="card" style="margin-bottom:12px">
+  <h3>${esc(a.job_title)} <span class="pill gold">${esc(a.app_id)}</span>
+  <span class="pill ${a.status==='Rejected'?'bad':'ok'}">${esc(a.status)}</span></h3>
+  <div class="mut">${esc(a.company)} · Applied ${esc(a.created)}${a.roll?' · Roll '+esc(a.roll):''}</div>
+  <div class="pipe">${PIPE.map(x=>`<span class="${PIPE.indexOf(x)<PIPE.indexOf(a.status)?'done':x===a.status?'now':''}">${x}</span>`).join('')}</div>
+  <p class="mut">🔒 ${esc(d.cv_lock_note)}</p></div>`).join('')+
+  admitCardsHtml(d.admit_cards)+strengthHtml(d.profile_strength)+
+  (d.checkin?`<p class="mut">✅ Exam checked in at ${esc(d.checkin.checked_at)}</p>`:'')}
+ else if(guestTab==='circulars'){el.innerHTML='<div class="grid">'+t.circulars.items.map(j=>`<div class="card">
+  <h3>${esc(j.title)}</h3><div class="mut">${esc(j.company)} · ${esc(j.department)}</div>
+  <span class="pill">${esc(j.location)}</span><span class="pill gold">${j.vacancy} vacancy</span>
+  <p class="mut">${esc(j.description)}</p><p class="mut">Deadline: ${esc(j.deadline)}</p>
+  <button class="btn gold" onclick="go('jobs')">Apply Online</button></div>`).join('')+'</div>'}
+ else{el.innerHTML=masterCvHtml(t.master_cv.cv,t.master_cv.sections)+strengthHtml(d.profile_strength)}}
+const CV_LABELS={name:'Full name',phone:'Mobile number',email:'Email address',address:'Present address',
+ photo:'Passport photo (URL)',education:'Highest degree & institution',cgpa:'Result / CGPA',
+ passing_year:'Passing year',experience:'Work experience',current_company:'Current / most recent employer',
+ designation:'Designation',training:'Training & certifications',skills:'Key skills',
+ linkedin:'LinkedIn profile link',portfolio:'Portfolio / social profile link',
+ expected_salary:'Expected salary (BDT)',joining:'Joining availability / notice period',
+ career_objective:'Career objective',signature:'Declaration signature (type your full name)'};
+function masterCvHtml(cv,sections){return `<div class="row" style="margin-bottom:10px">
+ <button class="btn ghost" onclick="cvToggleAll(true)">Expand All</button>
+ <button class="btn ghost" onclick="cvToggleAll(false)">Collapse All</button>
+ <button class="btn gold" onclick="saveMasterCv()">Save Master CV Changes</button></div><div id="cvm"></div>`+
+ sections.map(sec=>`<div class="card" style="margin-bottom:12px">
+ <h3>0${sec.n}. ${esc(sec.title)} <span class="pill gold">${sec.points} pts</span>
+ ${sec.mandatory?'<span class="pill bad">Mandatory</span>':'<span class="pill">Optional</span>'}
+ <button class="btn ghost" style="float:right" onclick="cvToggle(${sec.n})" id="cvbtn${sec.n}">Collapse</button></h3>
+ <div id="cvsec${sec.n}">${sec.fields.map(f=>`<label>${esc(CV_LABELS[f]||f)}</label>
+ ${['experience','career_objective','training'].includes(f)
+  ?`<textarea data-cv="${f}" rows="3">${esc(cv[f]||'')}</textarea>`
+  :`<input data-cv="${f}" value="${esc(cv[f]||'')}">`}`).join('')}
+ <button class="btn" onclick="saveMasterCv(${sec.n})">Save &amp; Continue to Next Section</button></div></div>`).join('')+
+ `<button class="btn gold" onclick="saveMasterCv()">Save Master CV Changes</button>
+ <p class="mut">Master CV is reusable for future posts. Edits never change submitted application snapshots (permanently locked).</p>`}
+function cvToggle(n){const el=document.getElementById('cvsec'+n),b=document.getElementById('cvbtn'+n);
+ const open=el.style.display!=='none';el.style.display=open?'none':'block';b.textContent=open?'Expand':'Collapse'}
+function cvToggleAll(open){document.querySelectorAll('[id^=cvsec]').forEach(el=>el.style.display=open?'block':'none');
+ document.querySelectorAll('[id^=cvbtn]').forEach(b=>b.textContent=open?'Collapse':'Expand')}
+async function saveMasterCv(nextFrom){const master={};
+ document.querySelectorAll('[data-cv]').forEach(i=>master[i.dataset.cv]=i.value);
+ try{const r=guestCred?await post('/api/guest/master-cv/save',{...guestCred,master_cv:master})
+  :await api('/api/my/master-cv',{method:'PUT',body:JSON.stringify({master_cv:master})});
+  const m=$('#cvm');if(m)m.innerHTML=`<div class="msg">✅ Master CV saved. Profile Strength: <b>${r.profile_strength.score}/100</b></div>`;
+  if(nextFrom&&nextFrom<6){cvToggleAll(false);const el=document.getElementById('cvsec'+(nextFrom+1));
+   if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}}
+  if(guestCred)setTimeout(refreshGuest,800)}catch(e){alert(e.message)}}
 function vCheckin(){app.innerHTML='<h2>Exam Check-In & Written Test Status</h2>'+guestForm('Exam check-in','Check In','doCheckin')+
  `<div class="card" style="max-width:520px;margin:16px auto"><h3>Written test & result status</h3>
  <p class="mut">Use the same Application Code + mobile above.</p>
- <button class="btn" onclick="doWrittenStatus()">Check Result Status</button><div id="wout"></div></div>`}
+ <button class="btn" onclick="doWrittenStatus()">Check Result Status</button>
+ <button class="btn gold" onclick="doWrittenPortal()">Written Test Portal</button>
+ <button class="btn ghost" onclick="doSelectionStatus()">Selection Status</button><div id="wout"></div></div>`}
 async function doCheckin(){if(!confirm('Check-in is final and cannot be undone. The exam timer cannot be paused and answers auto-submit at time-up. Continue?'))return;
  try{const r=await post('/api/exam/checkin',gCred());
  $('#gout').innerHTML=`<div class="msg">✅ ${r.already_checked_in?'Already checked in':'Checked in'} at <b>${esc(r.checked_at)}</b> (${esc(r.app_id)}).<br>${esc(r.warning)}</div>
@@ -308,26 +434,244 @@ async function doExaminerLogin(){try{const r=await post('/api/examiner/login',{c
 async function submitMark(id){try{await api(`/api/examiner/attempts/${id}/mark`,{method:'POST',
  headers:{'Content-Type':'application/json',Authorization:'Bearer '+examinerToken},
  body:JSON.stringify({marks:+$('#em'+id).value,remarks:$('#er'+id).value})});doExaminerLogin()}catch(e){alert(e.message)}}
-function vJoining(){app.innerHTML=`<h2>Joining & Onboarding</h2><div class="card" style="max-width:560px;margin:auto"><h3>Appointee access</h3><div id="gm"></div>
- <label>Application Code</label><input id="g_code" placeholder="TN-2026-0001"><label>Mobile number</label><input id="g_mobile">
- <label>…or HR onboarding token</label><input id="j_token" placeholder="Paste token from HR">
- <button class="btn gold" onclick="doJoining()">View Appointment & Onboarding</button></div><div id="gout" style="margin-top:16px"></div>`}
-const jCred=()=>({code:$('#g_code').value,mobile:$('#g_mobile').value,token:$('#j_token').value||undefined});
+let joinMode='code';
+function vJoining(){app.innerHTML=`<h2>Candidate Joining &amp; Appointment</h2>
+ <div class="card" style="max-width:560px;margin:auto"><h3>Open your Joining Pass</h3><div id="gm"></div>
+ <div class="row" style="margin-bottom:10px">
+ <button class="btn ${joinMode==='code'?'gold':'ghost'}" onclick="joinMode='code';vJoining()">By Application Code</button>
+ <button class="btn ${joinMode==='token'?'gold':'ghost'}" onclick="joinMode='token';vJoining()">By Onboarding Token</button></div>
+ ${joinMode==='code'
+  ?`<label>Application Code</label><input id="g_code" placeholder="TN-2026-0001">`
+  :`<label>Onboarding Invitation Token</label><input id="j_token" placeholder="TN-ONB-XXXXXXXX">`}
+ <label>Registered Mobile Number</label><input id="g_mobile" placeholder="01XXXXXXXXX">
+ <button class="btn gold" onclick="doJoining()">Open Joining Pass</button>
+ <p class="mut">Your registered mobile is verified in both modes. The onboarding token (TN-ONB-…) is issued by HR.</p>
+ </div><div id="gout" style="margin-top:16px"></div>`}
+const jCred=()=>joinMode==='token'
+ ?{token:document.getElementById('j_token')?.value,mobile:$('#g_mobile').value}
+ :{code:document.getElementById('g_code')?.value,mobile:$('#g_mobile').value};
 async function doJoining(){try{const d=await post('/api/joining/access',jCred());const f=d.form||{},docs=f.documents||{};
  $('#gout').innerHTML=`<div class="card"><h3>${esc(d.candidate)} — ${esc(d.job_title)}</h3>
  <span class="pill gold">${esc(d.app_id)}</span><span class="pill ok">Onboarding: ${esc(d.onboarding_status)}</span>
+ ${d.offer_decision?`<span class="pill ${d.offer_decision==='accept'?'ok':'bad'}">Offer ${esc(d.offer_decision)}ed · ${esc(d.offer_decided_at)}</span>`:''}
  <pre style="white-space:pre-wrap;font-family:Georgia,serif;background:#fffdf4;border:2px dashed var(--gold);border-radius:12px;padding:16px">${esc(d.appointment_letter)}</pre>
- <h3>Digital self-onboarding</h3><div class="row"><div><label>Bank name</label><input id="ob_bank" value="${esc(f.bank_name||'')}"></div>
+ <div class="row"><button class="btn gold" onclick="downloadLetter()" ${d.letter_approved?'':'disabled style="opacity:.5"'}>⬇ Download Approved Appointment Letter</button>
+ ${d.offer_decision?'':`<button class="btn" onclick="offerDecision('accept')">✅ Confirm Offer Acceptance</button>
+ <button class="btn ghost" onclick="offerDecision('decline')">Decline Offer</button>`}</div>
+ ${d.letter_approved?'':'<p class="mut">Appointment letter download unlocks after HR approves your offer.</p>'}
+ <h3>Submit Onboarding Paperwork</h3><div class="row"><div><label>Bank name</label><input id="ob_bank" value="${esc(f.bank_name||'')}"></div>
  <div><label>Bank account no.</label><input id="ob_acct" value="${esc(f.bank_account||'')}"></div></div>
  <div class="row"><div><label>Emergency contact name</label><input id="ob_ename" value="${esc(f.emergency_name||'')}"></div>
  <div><label>Emergency phone</label><input id="ob_ephone" value="${esc(f.emergency_phone||'')}"></div></div>
  <label>Document checklist (tick what you will bring / have ready)</label>
  ${d.checklist.map(x=>`<label style="display:block;font-weight:400;color:#16233f"><input type="checkbox" id="doc_${x}" style="width:auto" ${docs[x]?'checked':''}> ${esc(x.replaceAll('_',' '))}</label>`).join('')}
- <button class="btn gold" onclick="submitJoining()">Submit Onboarding</button><div id="jm"></div></div>`}catch(e){gErr(e)}}
+ <button class="btn gold" onclick="submitJoining()">Submit Onboarding Paperwork</button><div id="jm"></div></div>`}catch(e){gErr(e)}}
+async function downloadLetter(){try{const r=await fetch('/api/joining/appointment-letter',{method:'POST',
+ headers:{'Content-Type':'application/json'},body:JSON.stringify(jCred())});const t=await r.text();
+ if(!r.ok)throw new Error(JSON.parse(t).error||t);
+ const w=window.open('','_blank');w.document.write(t)}catch(e){alert(e.message)}}
+async function offerDecision(decision){if(!confirm('Confirm: '+decision+' this offer? The decision is recorded with a timestamp and is final.'))return;
+ try{const r=await post('/api/joining/offer-decision',{...jCred(),decision});
+ alert('Offer '+r.offer_decision+' recorded at '+r.offer_decided_at);doJoining()}catch(e){alert(e.message)}}
 async function submitJoining(){const documents={};['nid','photo','education_certificate'].forEach(x=>documents[x]=$('#doc_'+x).checked);
  try{const r=await post('/api/joining/submit',{...jCred(),form:{bank_name:$('#ob_bank').value,bank_account:$('#ob_acct').value,
  emergency_name:$('#ob_ename').value,emergency_phone:$('#ob_ephone').value,documents}});
  $('#jm').innerHTML=`<div class="msg">Onboarding ${esc(r.onboarding_status)}${r.missing.length?' — still missing: '+esc(r.missing.join(', ')):' ✅'}</div>`}
  catch(e){alert(e.message)}}
+
+// ---------- exam portal: windows, waiting room, hall PIN, screen-lock proctoring ----------
+let entryToken='', entryExam=null, waitTimer=null, proctor=null;
+const fmtCount=c=>`<div class="count"><div><b>${String(c.days).padStart(2,'0')}</b><span>DAYS</span></div>
+<div><b>${String(c.hours).padStart(2,'0')}</b><span>HRS</span></div>
+<div><b>${String(c.minutes).padStart(2,'0')}</b><span>MIN</span></div>
+<div><b>${String(c.seconds).padStart(2,'0')}</b><span>SEC</span></div></div>`;
+const statePill=w=>`<span class="pill ${w.state==='Live'?'ok':w.state==='Upcoming'?'gold':'bad'}">${w.state}</span>`+
+ (w.revised_schedule?'<span class="pill bad">REVISED SCHEDULE</span>':'');
+async function vExamPortal(){clearInterval(waitTimer);const wins=await api('/api/exam-windows');
+ app.innerHTML=`<h2>Online MCQ Exam — Available Exam Windows (${wins.length})</h2>
+ <p class="mut">Select your assigned examination paper and verify with the Exam Hall PIN given by HR.</p>
+ ${wins.map(w=>`<div class="card" style="margin-bottom:14px"><h3>${esc(w.title)}</h3>
+ <div class="mut">${esc(w.company||'')} · ${esc(w.set_name||'')}</div>${statePill(w)}
+ <span class="pill">Section A: ${w.sections.mcq_count} MCQ</span><span class="pill">Section B: ${w.sections.written_count} Written</span>
+ <span class="pill gold">${w.duration_min} min shared</span><span class="pill">${w.sections.total_marks} marks</span>
+ <p class="mut">Starts: <b>${esc(w.starts_at||'Open now')}</b> · Venue: ${esc(w.venue)}</p>
+ ${w.state==='Upcoming'?`<div id="cd-${w.id}">${fmtCount(w.countdown)}</div>`:''}
+ ${w.state!=='Window Closed'?`<button class="btn gold" onclick="examEntryForm(${w.id})">Enter Waiting Room</button>`
+  :'<span class="mut">This window has closed.</span>'}</div>`).join('')}
+ <div class="card"><h3>Exam Instructions</h3><ol>${(wins[0]?.instructions||[]).map(i=>`<li>${esc(i)}</li>`).join('')}</ol></div>
+ <div id="entrybox" style="margin-top:16px"></div>`;
+ wins.filter(w=>w.state==='Upcoming').forEach(w=>{let left=w.seconds_to_start;
+  const t=setInterval(()=>{const el=document.getElementById('cd-'+w.id);if(!el)return clearInterval(t);
+   left=Math.max(0,left-1);el.innerHTML=fmtCount({days:Math.floor(left/86400),hours:Math.floor(left%86400/3600),
+   minutes:Math.floor(left%3600/60),seconds:left%60});if(left<=0){clearInterval(t);vExamPortal()}},1000)})}
+function examEntryForm(id){entryExam=id;
+ $('#entrybox').innerHTML=`<div class="card"><h3>Candidate Check-In &amp; Exam Entry</h3><div id="em"></div>
+ <p class="mut">Verify your Hall PIN and candidate identity to open your single allowed exam attempt.</p>
+ <div class="warn"><b>Strict Screen-Lock Proctoring Enabled</b><br>
+ Leaving the exam screen (incoming call, app/tab switch, or exiting fullscreen) immediately hides the exam
+ with a <b>5-second final warning</b> to return. Staying away over 5 seconds — or leaving a 2nd time —
+ will <b>immediately auto-submit</b> your single attempt.</div>
+ <label>Exam Hall PIN *</label><input id="en_pin" placeholder="ENTER HALL PIN GIVEN BY HR">
+ <div class="row"><div><label>Full Name *</label><input id="en_name"></div>
+ <div><label>Mobile Number *</label><input id="en_mobile" placeholder="01XXXXXXXXX"></div></div>
+ <label>Email Address *</label><input id="en_email">
+ <div class="row"><div><label>Unique Exam Roll ID (from Admit Card)</label><input id="en_roll" placeholder="TN-EXAM-0001"></div>
+ <div><label>Application Code (optional if Roll ID entered)</label><input id="en_code" placeholder="TN-2026-0001"></div></div>
+ <label style="display:block;font-weight:400;color:#16233f"><input type="checkbox" id="en_decl" style="width:auto">
+ I understand this exam allows one attempt only. Leaving this screen will immediately hide the exam with a
+ 5-second final warning; staying away or leaving a 2nd time will automatically end and submit my answers.</label>
+ <div class="row" style="margin-top:10px"><button class="btn gold" onclick="doExamEntry()">Check In &amp; Enter Waiting Room</button>
+ <button class="btn ghost" onclick="examEntryForm(${id})">Switch Candidate / Clear</button></div></div>`;
+ $('#entrybox').scrollIntoView({behavior:'smooth'})}
+async function doExamEntry(){try{const r=await post('/api/exam/entry',{exam_id:entryExam,
+ hall_pin:$('#en_pin').value,full_name:$('#en_name').value,mobile:$('#en_mobile').value,
+ email:$('#en_email').value,roll_id:$('#en_roll').value,code:$('#en_code').value,
+ declaration:$('#en_decl').checked});
+ entryToken=r.entry_token;renderWaiting(r)}catch(e){$('#em').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
+function renderWaiting(r){const w=r.window;
+ $('#entrybox').innerHTML=`<div class="card" style="text-align:center"><h3>${esc(w.title)}</h3>${statePill(w)}
+ <p class="mut">${w.duration_min} Minutes (Shared) · Section A: ${w.sections.mcq_count} MCQ · Section B: ${w.sections.written_count} Written · ${w.sections.total_marks} Marks<br>
+ Scheduled Start: <b>${esc(w.starts_at||'Now')}</b> · ${esc(w.venue)}</p>
+ ${r.paper_unlocked?'<div class="msg">✅ Paper unlocked. Strict screen-lock proctoring will start with the paper.</div>'
+  :`<p><b>EXAM STARTS IN</b></p><div id="waitcd">${fmtCount(w.countdown)}</div>
+    <div class="notice">You are in the Verified Waiting Room. The paper unlocks automatically at the scheduled start — keep this tab open.</div>`}
+ <button class="btn gold" id="paperbtn" ${r.paper_unlocked?'':'disabled style="opacity:.5"'} onclick="openPaper()">Open Exam Paper</button></div>`;
+ clearInterval(waitTimer);
+ if(!r.paper_unlocked){waitTimer=setInterval(async()=>{try{
+   const p=await api('/api/exam/waiting-room?entry_token='+entryToken);
+   const el=$('#waitcd');if(el)el.innerHTML=fmtCount(p.window.countdown);
+   if(p.paper_unlocked){clearInterval(waitTimer);renderWaiting(p)}}catch(e){clearInterval(waitTimer)}},1000)}}
+async function openPaper(){try{const r=await post('/api/exam/paper',{entry_token:entryToken});
+ try{await document.documentElement.requestFullscreen()}catch(e){}
+ examState={id:entryExam,attempt:r.attempt_id,left:r.seconds_left,switches:0,questions:r.questions,entry:true};
+ proctor={leaves:0,awaySince:null,lockTimer:null,done:false};
+ $('#entrybox').innerHTML=`<div class="card"><h3>⏱ <span id="timer"></span> · Shared timer (Section A + B) · Leaves: <span id="sw">0</span></h3>
+ <div class="warn">Strict screen-lock proctoring active — do not switch tabs, minimise, or exit fullscreen.</div>
+ ${r.questions.map((q,i)=>`<div style="margin:16px 0"><b>${q.type==='written'?'Section B':'Section A'} · Q${i+1} (${q.marks} marks).</b> ${esc(q.q)}<br>
+ ${q.type==='written'?`<textarea id="ans${i}" rows="5" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Write your answer in plain text…"></textarea>`
+ :q.options.map(o=>`<label style="display:block;font-weight:400;color:#16233f"><input type="radio" name="ans${i}" value="${esc(o)}" style="width:auto"> ${esc(o)}</label>`).join('')}</div>`).join('')}
+ <button class="btn gold" onclick="submitPaper(false)">Submit Exam</button></div>`;
+ document.addEventListener('visibilitychange',proctorVis);
+ window.addEventListener('blur',proctorLeave);
+ document.addEventListener('fullscreenchange',proctorFs);
+ const tick=setInterval(()=>{if(!examState)return clearInterval(tick);examState.left--;
+  const t=$('#timer');if(!t)return clearInterval(tick);
+  t.textContent=`${Math.floor(examState.left/60)}:${String(examState.left%60).padStart(2,'0')}`;
+  if(examState.left<=0){clearInterval(tick);submitPaper(true,'timer expired')}},1000)}
+ catch(e){alert(e.message)}}
+function collectAnswers(){const a={};examState.questions.forEach((q,i)=>{
+ a[i]=q.type==='written'?($('#ans'+i)?.value||''):(document.querySelector(`input[name=ans${i}]:checked`)?.value||'')});return a}
+async function proctorEvent(kind,away=0){try{return await post('/api/exam/proctor-event',
+ {entry_token:entryToken,kind,away_seconds:away,answers:examState?collectAnswers():{}})}catch(e){return{}}}
+function proctorVis(){if(document.hidden)proctorLeave();else proctorReturn()}
+function proctorFs(){if(!document.fullscreenElement&&examState&&proctor&&!proctor.done)proctorLeave()}
+async function proctorLeave(){if(!examState||!proctor||proctor.done||proctor.awaySince)return;
+ proctor.awaySince=Date.now();proctor.leaves++;examState.switches=proctor.leaves;
+ const sw=$('#sw');if(sw)sw.textContent=proctor.leaves;
+ const r=await proctorEvent('leave');
+ if(r.auto_submitted||proctor.leaves>=2)return finishAuto(r);
+ const ov=$('#lockoverlay');ov.style.display='flex';let n=5;$('#lockcount').textContent=n;
+ proctor.lockTimer=setInterval(async()=>{n--;$('#lockcount').textContent=Math.max(0,n);
+  if(n<=0){clearInterval(proctor.lockTimer);
+   const r2=await proctorEvent('return',6);finishAuto(r2)}},1000)}
+async function proctorReturn(){if(!proctor||!proctor.awaySince)return;
+ const away=(Date.now()-proctor.awaySince)/1000;proctor.awaySince=null;
+ clearInterval(proctor.lockTimer);$('#lockoverlay').style.display='none';
+ const r=await proctorEvent('return',away);
+ if(r.auto_submitted)finishAuto(r)}
+function finishAuto(r){if(!proctor||proctor.done)return;proctor.done=true;
+ $('#lockoverlay').style.display='none';cleanupProctor();examState=null;
+ $('#entrybox').innerHTML=`<div class="msg" style="background:#fbe7e5">⛔ Attempt auto-submitted (${esc(r.reason||'proctoring rule')}).
+ ${r.mcq_score!=null?`MCQ score recorded: <b>${r.mcq_score}/${r.mcq_total}</b>.`:''} Written section goes to marking.</div>`}
+function cleanupProctor(){document.removeEventListener('visibilitychange',proctorVis);
+ window.removeEventListener('blur',proctorLeave);document.removeEventListener('fullscreenchange',proctorFs);
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+async function submitPaper(auto,reason){if(!examState)return;
+ const r=await post(`/api/exams/${entryExam}/submit`,{attempt_id:examState.attempt,entry_token:entryToken,
+ answers:collectAnswers(),tab_switches:examState.switches,auto:!!auto,auto_reason:reason||null});
+ cleanupProctor();if(proctor)proctor.done=true;examState=null;
+ $('#entrybox').innerHTML=`<div class="msg">Submitted${r.auto_submitted?' (auto)':''}. MCQ score: <b>${r.mcq_score}/${r.mcq_total}</b>. Written section: ${esc(r.written)}.</div>`}
+// ---------- admit cards / written portal / selection ----------
+function admitCardsHtml(cards){if(!cards||!cards.length)return '';
+ return `<h4>Exam Admit Cards</h4><p class="mut">Unlocks sequentially as you qualify each stage.</p>`+
+ cards.map(c=>`<div class="admit" style="margin-bottom:10px"><b>${c.stage} Admit Card</b> · ${esc(c.card_id)}<br>
+ <span class="pill ${c.unlocked?'ok':'bad'}">${esc(c.state)}</span>
+ <div class="mut">Schedule: ${esc(c.exam_at||'TBA')} · Venue: ${esc(c.venue)}</div>
+ ${c.unlocked?`<button class="btn gold" onclick="printAdmit('${c.stage}')">Download ${c.stage} Admit Card</button>`:''}</div>`).join('')}
+async function loadMyAdmits(id){try{const all=await api('/api/my/admit-cards');
+ const mine=all.find(x=>true);const el=document.getElementById('admits-'+id);
+ if(el&&mine)el.innerHTML=admitCardsHtml(mine.admit_cards)}catch(e){alert(e.message)}}
+async function printAdmit(stage){try{const cred=typeof gCred==='function'&&document.getElementById('g_code')?gCred():null;
+ if(!cred||!cred.code){alert('Use Guest Dashboard (Application Code + mobile) to download, or print from there.');go('guest');return}
+ const r=await fetch('/api/guest/admit-card-print',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({...cred,stage})});const t=await r.text();
+ if(!r.ok)throw new Error(JSON.parse(t).error||t);
+ const w=window.open('','_blank');w.document.write(t)}catch(e){alert(e.message)}}
+async function doWrittenPortal(){try{const r=await post('/api/guest/written-portal',gCred());
+ $('#wout').innerHTML=`<div class="card" style="margin-top:10px"><h3>Written Test Portal</h3>
+ <span class="pill ${r.written_portal_unlocked?'ok':'bad'}">${r.written_portal_unlocked?'Unlocked':'Locked'}</span>
+ <p class="mut">${esc(r.gate)}</p>${r.countdown?fmtCount(r.countdown):''}
+ <p class="mut">Selection: <b>${esc(r.selection.result)}</b>${r.selection.next_stage?' · Next stage: '+esc(r.selection.next_stage):''}
+ ${r.selection.selection_only?' · Marks are confidential (selection-only status).':''}</p></div>`}catch(e){gErr(e)}}
+async function doSelectionStatus(){try{const r=await post('/api/guest/selection-status',gCred());
+ const s=r.selection;$('#wout').innerHTML=`<div class="card" style="margin-top:10px"><h3>Selection Status</h3>
+ <span class="pill ${s.selected?'ok':s.selected===false?'bad':'gold'}">${esc(s.result)}</span>
+ ${s.next_stage?`<p class="mut">Next stage: <b>${esc(s.next_stage)}</b></p>`:''}
+ ${s.selection_only?'<p class="mut">Marks are strictly confidential — selection status only.</p>'
+ :s.marks?`<p class="mut">MCQ ${s.marks.mcq_score}/${s.marks.mcq_total} · Written ${s.marks.written_marks??'pending'}</p>`:''}</div>`}catch(e){gErr(e)}}
+// ---------- org chart ----------
+async function vOrg(){const o=await api('/api/org-structure');
+ app.innerHTML=`<h2>Organization Structure</h2><div class="card"><h3>${esc(o.root)}</h3>
+ <p class="mut">${esc(o.note)}</p>
+ ${o.groups.map(g=>`<div class="orggroup"><h3>${esc(g.name)}</h3>
+ ${g.units.map(u=>`<span class="pill gold">${esc(u)}</span>`).join('')}</div>`).join('')}</div>
+ <h3 style="margin-top:24px">Companies &amp; Departments</h3><div class="grid">
+ ${o.companies.map(c=>`<div class="card"><h3>${esc(c.name)}</h3><div class="mut">${esc(c.category||'')} · ${esc(c.code||'')}</div>
+ ${c.departments.map(d=>`<span class="pill">${esc(d)}</span>`).join('')||'<span class="mut">No departments yet</span>'}</div>`).join('')}</div>`}
+
+async function loadExamAdmin(){try{const [chk,proc]=await Promise.all([api('/api/admin/exam-checkins'),api('/api/admin/proctor-events')]);
+ const el=$('#adminmsg');if(!el)return;
+ el.innerHTML=`<div class="card" style="margin-top:16px"><h3>Create Exam Window</h3><div class="row">
+ <input id="ew_title" placeholder="Exam title"><input id="ew_start" type="datetime-local">
+ <input id="ew_dur" type="number" value="60" title="Duration minutes">
+ <input id="ew_pin" placeholder="Exam Hall PIN (HR-issued)">
+ <input id="ew_venue" placeholder="Venue" value="True North Online Assessment Portal"></div>
+ <label style="font-weight:400;color:#16233f"><input type="checkbox" id="ew_sel" checked style="width:auto"> Selection-only status (marks confidential)</label>
+ <label style="font-weight:400;color:#16233f"><input type="checkbox" id="ew_rev" style="width:auto"> Revised schedule</label><br>
+ <button class="btn gold" onclick="createExamWindow()">Publish Exam Window</button></div>
+ <div class="card" style="margin-top:16px"><h3>Create Staff Account (initial password = mobile)</h3><div class="row">
+ <input id="sa_name" placeholder="Full name"><input id="sa_email" placeholder="Work email">
+ <input id="sa_mobile" placeholder="Registered mobile 01XXXXXXXXX">
+ <select id="sa_role"><option>Employee</option><option>HR Admin</option><option>Dept Head</option><option>Finance</option></select>
+ <input id="sa_dept" placeholder="Department"></div>
+ <button class="btn gold" onclick="createStaffAccount()">Create Staff Account</button><div id="sam"></div></div>
+ <h3 style="margin-top:24px">Exam Check-Ins</h3>
+ <table><tr><th>Candidate</th><th>Application</th><th>Exam</th><th>Checked in</th><th>PIN</th><th>State</th></tr>
+ ${chk.map(x=>`<tr><td>${esc(x.candidate)}</td><td>${esc(x.app_id)}</td><td>${esc(x.exam||'')}</td>
+ <td>${esc(x.checked_at)}</td><td>${x.hall_pin_verified?'✅ verified':'—'}</td><td>${esc(x.state||'')}</td></tr>`).join('')||'<tr><td colspan="6">No check-ins yet</td></tr>'}</table>
+ <h3 style="margin-top:24px">Proctoring Events</h3>
+ <table><tr><th>Candidate</th><th>Exam</th><th>Event</th><th>Away (s)</th><th>Leaves</th><th>When</th></tr>
+ ${proc.map(x=>`<tr><td>${esc(x.candidate||'')}</td><td>${esc(x.exam||'')}</td><td>${esc(x.kind)}</td>
+ <td>${x.away_seconds}</td><td>${x.leave_count}</td><td>${esc(x.created)}</td></tr>`).join('')||'<tr><td colspan="6">No proctoring events</td></tr>'}</table>`}catch(e){}}
+async function createExamWindow(){await post('/api/exams',{title:$('#ew_title').value,
+ starts_at:$('#ew_start').value||null,duration_min:+$('#ew_dur').value,hall_pin:$('#ew_pin').value,
+ venue:$('#ew_venue').value,selection_only:$('#ew_sel').checked,revised:$('#ew_rev').checked,
+ questions:[{type:'mcq',q:'Sample question — replace via API/question bank.',options:['A','B'],answer:'A',marks:5},
+ {type:'written',q:'Write a short paragraph on your strengths.',marks:10}],status:'Published'});
+ alert('Exam window published');go('examportal')}
+async function createStaffAccount(){try{const r=await post('/api/admin/staff-accounts',
+ {name:$('#sa_name').value,email:$('#sa_email').value,mobile:$('#sa_mobile').value,
+ role:$('#sa_role').value,department:$('#sa_dept').value});
+ $('#sam').innerHTML=`<div class="msg">✅ Account created — username <b>${esc(r.username)}</b>. ${esc(r.note)}</div>`}
+ catch(e){alert(e.message)}}
+async function transferEmp(id){const to_company=prompt('Transfer to company');if(!to_company)return;
+ const to_department=prompt('Department');const to_designation=prompt('Designation (blank = same)')||undefined;
+ const effective_date=prompt('Effective date (YYYY-MM-DD)',new Date().toISOString().slice(0,10));
+ const reason=prompt('Reason')||'';
+ const r=await post(`/api/admin/employees/${id}/transfer`,{to_company,to_department,to_designation,effective_date,reason});
+ alert('Transferred. '+r.continuity);go('people')}
+async function empHistory(id){const h=await api(`/api/employees/${id}/history`);
+ alert(h.employee.name+' — transfers: '+(h.transfers.map(t=>`${t.from_company}/${t.from_department} → ${t.to_company}/${t.to_department} (${t.effective_date}, approved by ${t.approver})`).join('; ')||'none')+
+ `\nAttendance records: ${h.attendance_records} · Leave records: ${h.leave_records}`)}
 (async()=>{if(token){try{me=await api('/api/auth/me')}catch{token=''}}nav();go('jobs')})();
 </script></body></html>
