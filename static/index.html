@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0a1f44"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>True North Central HR — Careers & HR Portal</title>
 <style>
 :root{--navy:#0a1f44;--navy2:#122c5c;--gold:#c9a227;--bg:#f4f6fb;--card:#fff;--mut:#5b6b8c;--ok:#137a4b;--bad:#b3261e}
@@ -34,6 +34,7 @@ footer a{color:var(--navy);font-weight:600;text-decoration:none;margin:0 8px;cur
 #lockoverlay{position:fixed;inset:0;background:rgba(10,31,68,.97);color:#fff;z-index:99;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
 #lockoverlay b{font-size:64px;color:var(--gold);display:block}
 .orggroup{border-left:4px solid var(--gold);padding-left:14px;margin:14px 0}
+body.dark{--bg:#0b1220;--card:#16233f;--mut:#a9b8d4;color:#e6ecf8}body.dark .card{background:var(--card);color:#e6ecf8}body.dark input,body.dark select,body.dark textarea{background:#0f1c36;color:#e6ecf8;border-color:#35507f}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 </style></head><body>
 <header><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div>
 <nav id="nav"></nav></header>
@@ -42,7 +43,7 @@ footer a{color:var(--navy);font-weight:600;text-decoration:none;margin:0 8px;cur
 <main class="wrap" id="app"></main>
 <footer><div style="margin-bottom:8px">
 <a onclick="go('login')">Staff Sign In</a><a onclick="go('jobs')">Careers</a><a onclick="go('examportal')">Online MCQ Exam</a><a onclick="go('viva')">Viva Guest</a><a onclick="go('examiner')">External Examiner</a><a onclick="go('joining')">Joining &amp; Onboarding</a></div>
-© 2026 True North Digital Central HR &amp; Administration · Sandbox demo with fictional data · Abu Samet Ibna Haque</footer>
+© 2026 True North Digital Central HR &amp; Administration · Sandbox demo with fictional data · Abu Samet Ibna Haque<br><a href="/faq">FAQ</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/notices-page">Notices</a><a href="/status">Status</a></footer>
 <div id="lockoverlay"><div><h2>⚠ Exam Screen Locked</h2>
 <p>You left the exam screen. Return now — this is your 5-second final warning.<br>
 Staying away, or leaving a second time, auto-submits your single attempt.</p><b id="lockcount">5</b></div></div>
@@ -56,12 +57,12 @@ async function api(p,opt={}){const r=await fetch(p,{headers:{'Content-Type':'app
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
 function nav(){const items=[['jobs','Jobs'],['guest','Guest Dashboard'],['examportal','Online MCQ Exam'],['checkin','Written & Status'],['viva','Viva Panel'],['examiner','Examiner'],['joining','Joining'],['org','Org Chart'],['notices','Notices']];
  if(me){items.push(['mine','My Applications'],['exam','Exam'],['profile','Profile']);
-  if(me.role!=='Candidate')items.push(['admin','HR Admin'],['people','People & Payroll'])}
+  if(me.role!=='Candidate')items.push(['staff','Staff Workspace'],['admin','HR Admin'],['people','People & Payroll'])}
  items.push(me?['logout','Logout ('+me.name.split(' ')[0]+')']:['login','Staff Sign In']);
- $('#nav').innerHTML=items.map(([v,l])=>`<button class="${view===v?'on':''}" onclick="go('${v}')">${esc(l)}</button>`).join('')}
+ $('#nav').innerHTML='<button onclick="toggleLang()" aria-label="Toggle Bangla English">EN/বাংলা</button><button onclick="toggleDark()" aria-label="Toggle dark mode">Dark</button>'+items.map(([v,l])=>`<button class="${view===v?'on':''}" onclick="go('${v}')">${esc(l)}</button>`).join('')}
 async function go(v){if(v==='logout'){token='';me=null;localStorage.removeItem('tnhr_token');v='jobs'}view=v;nav();
  $('#hero').style.display=v==='jobs'?'block':'none';
- try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining,examportal:vExamPortal,org:vOrg}[v]||vJobs)()}
+ try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining,examportal:vExamPortal,org:vOrg,staff:vStaff}[v]||vJobs)()}
  catch(e){app.innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
 async function vJobs(){const org=await api('/api/org');
  app.innerHTML=`<div class="card" style="margin-bottom:16px"><div class="row">
@@ -673,5 +674,130 @@ async function transferEmp(id){const to_company=prompt('Transfer to company');if
 async function empHistory(id){const h=await api(`/api/employees/${id}/history`);
  alert(h.employee.name+' — transfers: '+(h.transfers.map(t=>`${t.from_company}/${t.from_department} → ${t.to_company}/${t.to_department} (${t.effective_date}, approved by ${t.approver})`).join('; ')||'none')+
  `\nAttendance records: ${h.attendance_records} · Leave records: ${h.leave_records}`)}
+// ---- v0.4 Staff Workspace ----
+let staffMod='dashboard', lang=localStorage.getItem('tnhr_lang')||'en';
+const I18N={en:{staff:'Staff Workspace',dash:'Dashboard',att:'Attendance',leave:'Leave',pay:'Payroll',month:'Month-End Pack',auto:'Automation',hrms:'HRMS',appr:'Approvals'},
+bn:{staff:'স্টাফ ওয়ার্কস্পেস',dash:'ড্যাশবোর্ড',att:'উপস্থিতি',leave:'ছুটি',pay:'বেতন',month:'মাস-শেষ রিপোর্ট',auto:'অটোমেশন',hrms:'এইচআরএমএস',appr:'অনুমোদন'}};
+function toggleLang(){lang=lang==='en'?'bn':'en';localStorage.setItem('tnhr_lang',lang);nav();go(view)}
+function toggleDark(){document.body.classList.toggle('dark');localStorage.setItem('tnhr_dark',document.body.classList.contains('dark')?'1':'')}
+if(localStorage.getItem('tnhr_dark')==='1')document.body.classList.add('dark');
+async function vStaff(){
+ const mods=[['dashboard',I18N[lang].dash],['employees','Employees'],['attendance',I18N[lang].att],['leaves',I18N[lang].leave],
+ ['payroll',I18N[lang].pay],['pipeline','Pipeline & Merit'],['exams','Exams'],['viva','Viva & Examiners'],
+ ['onboarding','Onboarding'],['notices','Notices'],['reports','Reports'],['monthpack',I18N[lang].month],
+ ['hrms',I18N[lang].hrms],['approvals',I18N[lang].appr],['automation',I18N[lang].auto],['settings','Settings & Users'],['ai','Admin AI Assistant'],['trash','Trash / Restore'],['me','My Self-Service']];
+ app.innerHTML=`<h2>${I18N[lang].staff} <span class="mut">(${esc(me.role)})</span></h2>
+ <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+ <aside role="navigation" aria-label="Staff modules" style="min-width:190px" class="card">
+ ${mods.map(([k,l])=>`<button class="btn ${staffMod===k?'gold':'ghost'}" style="display:block;width:100%;margin:4px 0;text-align:left" aria-current="${staffMod===k}" onclick="staffMod='${k}';vStaff()">${l}</button>`).join('')}
+ <input id="gsearch" placeholder="Global search…" aria-label="Global search" onkeydown="if(event.key==='Enter')staffSearch()">
+ </aside><section id="staffbody" style="flex:1;min-width:300px">Loading…</section></div>`;
+ const el=$('#staffbody');
+ try{
+  if(staffMod==='dashboard'){const d=await api('/api/staff/dashboard');const p=d.month_end_summary;
+   el.innerHTML=`<div class="stats">${[['Headcount',p.headcount],['Present today',d.present_today],['Pending leave',d.pending_leave],['Open circulars',d.open_circulars],['Exams today',d.exams_today],['Payroll total','BDT '+p.payroll_total.toLocaleString()]].map(([l,v])=>`<div class="stat"><b>${v}</b>${l}</div>`).join('')}</div>
+   <h3>Month-End Summary (${p.month})</h3><p>Attendance ${p.attendance_percent}% · Late ${p.late_total} · Absent ${p.attendance_absent} · Leave ${p.leave_taken_days}d · Hires ${p.hires}</p>
+   ${d.headcount_by_department.map(x=>`<div>${esc(x.department)} <span style="display:inline-block;height:12px;background:linear-gradient(90deg,var(--navy),var(--gold));width:${x.n*40}px"></span> ${x.n}</div>`).join('')}
+   <h3>Recent activity</h3>${d.recent_activity.map(a=>`<p class="mut">${esc(a.created)} · ${esc(a.actor)} · ${esc(a.action)} ${esc(a.detail||'')}</p>`).join('')}`}
+  else if(staffMod==='employees'){const e=await api('/api/staff/employees');
+   el.innerHTML=crudBar('employees')+`<table><tr><th>Select</th><th>Name</th><th>Dept</th><th>Company</th><th>Status</th><th>Actions</th></tr>${e.map(x=>`<tr><td><input type="checkbox" class="sel-employees" value="${x.id}" style="width:auto" aria-label="Select ${esc(x.name)}"></td><td><b>${esc(x.name)}</b><br><span class="mut">${esc(x.email)}</span></td><td>${esc(x.department)}</td><td>${esc(x.company)}</td><td>${esc(x.status||'Active')}</td><td><a href="/api/staff/employees/${x.id}/id-card?token=${token}" target="_blank">ID Card</a> <button class="btn ghost" onclick="crudEdit('employees',${x.id},'designation')">Edit</button> <button class="btn ghost" onclick="crudDelete('employees',${x.id})">Delete</button></td></tr>`).join('')}</table>
+   <div class="card"><h3>Add Employee</h3><div class="row"><input id="ne_name" placeholder="Name"><input id="ne_email" placeholder="Email"><input id="ne_dept" placeholder="Department"><input id="ne_des" placeholder="Designation"><input id="ne_basic" type="number" placeholder="Basic"><button class="btn gold" onclick="addEmp()">Add</button></div></div>`}
+  else if(staffMod==='attendance'){const a=await api('/api/staff/attendance');
+   el.innerHTML=`<div class="stats">${Object.entries(a.counts).map(([k,v])=>`<div class="stat"><b>${v}</b>${k}</div>`).join('')}<div class="stat"><b>${a.on_leave}</b>on leave</div></div>
+   <div class="card"><h3>QR Attendance</h3><p class="mut">Scan office QR or enter today's token. Location is checked against office geofence.</p>
+   <div class="row"><input id="qr_tok" placeholder="TNQR-… token" aria-label="QR token"><input id="qr_over" placeholder="Override reason (if outside)"><button class="btn gold" onclick="qrScan()">Check in/out</button>
+   <button class="btn ghost" onclick="qrDisplay()">HR: show today's token</button></div><div id="qrm"></div></div>
+   <table><tr><th>Employee</th><th>Dept</th><th>In</th><th>Out</th><th>Status</th><th>Flags</th></tr>
+   ${a.roster.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.department)}</td><td>${esc(r.check_in||'—')}</td><td>${esc(r.check_out||'—')}</td><td>${esc(r.status||'—')}</td><td>${esc(r.flags||'')}</td></tr>`).join('')}</table>
+   <p><a href="/api/staff/attendance/register?format=print&token=${token}" target="_blank">Print register</a> · <a href="/api/staff/attendance/register?format=csv&token=${token}">CSV</a></p>
+   <div class="card"><h3>Biometric CSV import</h3><textarea id="bio_csv" placeholder="employee_id,timestamp,type"></textarea><button class="btn" onclick="bioImport()">Import</button></div>`}
+  else if(staffMod==='monthpack'){const m=new Date().toISOString().slice(0,7);const d=await api('/api/staff/month-pack?month='+m);
+   el.innerHTML=`<h3>Month-End Pack ${m}</h3><pre style="white-space:pre-wrap">${esc(JSON.stringify(d.pack,null,1))}</pre>
+   <p>Deltas vs ${d.previous_month}: ${esc(JSON.stringify(d.deltas))}</p>
+   <button class="btn gold" onclick="genPack()">Generate now</button>
+   <a class="btn ghost" style="padding:9px 16px;border-radius:9px" href="/api/staff/month-pack?month=${m}&format=print&token=${token}" target="_blank">Print pack</a>
+   <a href="/api/staff/month-pack?month=${m}&format=csv&token=${token}">CSV bundle</a><p class="mut">Archive: ${d.archive.join(', ')||'none yet'}</p>`}
+  else if(staffMod==='automation'){const a=await api('/api/staff/automation');
+   el.innerHTML=`<p class="mut">${esc(a.note)}</p><table><tr><th>Job</th><th>Every</th><th>Enabled</th><th>Last</th><th></th></tr>
+   ${a.jobs.map(j=>`<tr><td><b>${esc(j.name)}</b><br><span class="mut">${esc(j.description)}</span></td><td>${j.interval_min}m</td><td>${j.enabled?'✅':'⏸'}</td><td class="mut">${esc(j.last_detail||'—')}</td>
+   <td><button class="btn ghost" onclick="runJob('${j.name}')">Run now</button> <button class="btn ghost" onclick="toggleJob('${j.name}')">Toggle</button></td></tr>`).join('')}</table>
+   <h3>Rules</h3>${a.rules.map(r=>`<p>${esc(r.trigger_name)} → ${esc(r.action)} ${r.enabled?'✅':'⏸'} <button class="btn ghost" onclick="toggleRule(${r.id})">Toggle</button></p>`).join('')}
+   <h3>Outbox (${a.outbox.length})</h3>${a.outbox.slice(0,10).map(o=>`<p class="mut">${esc(o.channel)} → ${esc(o.recipient)} · ${esc(o.subject)} · ${esc(o.status)} (attempts ${o.attempts})</p>`).join('')}
+   <h3>Activity feed</h3>${a.logs.slice(0,15).map(l=>`<p class="mut">${esc(l.created)} · ${esc(l.job)} · ${esc(l.action)} ${esc(l.detail||'')}</p>`).join('')}`}
+  else if(staffMod==='approvals'){const a=await api('/api/staff/approvals');
+   el.innerHTML=`<h3>Approval Inbox (${a.count} pending)</h3>${a.pending.map(x=>`<p><span class="pill">${esc(x.type)}</span> ${esc(x.title)}</p>`).join('')||'<p>Nothing pending</p>'}`}
+  else if(staffMod==='hrms'){const kinds=['appraisal','training','asset','document','expense','loan','ticket','disciplinary','promotion','resignation','holiday','letter'];
+   el.innerHTML=`<div class="card"><h3>New HRMS record</h3><div class="row"><select id="h_kind">${kinds.map(k=>`<option>${k}</option>`).join('')}</select>
+   <input id="h_title" placeholder="Title"><input id="h_emp" type="number" placeholder="Employee ID"><input id="h_amt" type="number" placeholder="Amount (if any)">
+   <button class="btn gold" onclick="hrmsCreate()">Create</button></div></div><div id="hrmslist">Loading…</div>`;
+   const d=await api('/api/staff/hrms');
+   $('#hrmslist').innerHTML=`<table><tr><th>Kind</th><th>Title</th><th>Employee</th><th>Status</th><th></th></tr>${d.records.map(r=>`<tr><td>${esc(r.kind)}</td><td>${esc(r.title)}</td><td>${esc(r.employee_name||'')}</td><td>${esc(r.status)}</td>
+   <td><button class="btn ghost" onclick="hrmsAct(${r.id},'approve')">Approve</button> <a href="/api/staff/hrms/${r.id}/print?token=${token}" target="_blank">Print</a></td></tr>`).join('')}</table>`}
+  else if(staffMod==='me'){const d=await api('/api/staff/me');
+   el.innerHTML=`<h3>My Self-Service</h3><p><b>${esc(d.user.name)}</b> · ${esc(d.employee?d.employee.designation+' · '+d.employee.department:'')}</p>
+   <h4>My attendance</h4>${d.attendance.map(a=>`<p class="mut">${a.day} in ${a.check_in||'—'} out ${a.check_out||'—'} ${esc(a.flags||'')}</p>`).join('')||'<p class="mut">None yet — use QR attendance.</p>'}
+   <h4>My leave</h4>${d.leaves.map(l=>`<p class="mut">${l.kind} ${l.start}→${l.end} · ${l.status}</p>`).join('')}
+   <h4>My payslips</h4>${d.payslips.map(p=>`<p>${p.month} · BDT ${p.net.toLocaleString()} · ${p.status}</p>`).join('')||'<p class="mut">No payroll run yet.</p>'}
+   <button class="btn" onclick="go('profile')">Change password / profile</button>`}
+  else if(staffMod==='ai'){await aiChatUI(el)}
+  else if(staffMod==='trash'){const d=await api('/api/staff/trash');
+   el.innerHTML=`<h3>Trash (soft-deleted)</h3>${d.trash.map(x=>`<p>${esc(x.table)} #${x.id} <button class="btn ghost" onclick="crudRestore('${x.table}',${x.id})">Restore</button></p>`).join('')||'<p>Trash is empty.</p>'}`}
+  else{const map={leaves:'/api/staff/leaves',payroll:'/api/staff/payroll',pipeline:'/api/staff/pipeline',exams:'/api/staff/exams',viva:'/api/staff/viva',onboarding:'/api/staff/onboarding',notices:'/api/staff/notices',reports:'/api/staff/reports',settings:'/api/staff/settings'};
+   const d=await api(map[staffMod]);el.innerHTML=`<pre style="white-space:pre-wrap;font-size:13px">${esc(JSON.stringify(d,null,1)).slice(0,6000)}</pre>`}
+ }catch(e){el.innerHTML='<div class="msg">'+esc(e.message)+'</div>'}
+}
+async function staffSearch(){const d=await api('/api/staff/search?q='+encodeURIComponent($('#gsearch').value));
+ $('#staffbody').innerHTML='<pre style="white-space:pre-wrap">'+esc(JSON.stringify(d,null,1))+'</pre>'}
+async function addEmp(){await post('/api/staff/employees',{name:$('#ne_name').value,email:$('#ne_email').value,department:$('#ne_dept').value,designation:$('#ne_des').value,basic:+$('#ne_basic').value});vStaff()}
+async function qrDisplay(){try{const d=await api('/api/staff/attendance/qr');$('#qrm').innerHTML=`<div class="msg">Today's token: <b>${esc(d.token)}</b><br>${esc(d.payload)}</div>`}catch(e){alert(e.message)}}
+async function qrScan(){const send=async(lat,lng)=>{try{const r=await post('/api/staff/attendance/qr-scan',{token:$('#qr_tok').value,lat,lng,override_reason:$('#qr_over').value||undefined});
+ alert(r.action?('Checked '+r.action):'Override requested — HR approval pending');vStaff()}catch(e){alert(e.message)}};
+ if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>send(p.coords.latitude,p.coords.longitude),()=>send(null,null),{timeout:4000});else send(null,null)}
+async function bioImport(){const r=await post('/api/staff/attendance/import',{csv:$('#bio_csv').value});alert(r.imported+' imported, '+r.skipped_duplicates+' duplicates skipped');vStaff()}
+async function genPack(){await post('/api/staff/month-pack/generate',{});vStaff()}
+async function runJob(n){const r=await post('/api/staff/automation/jobs/'+n+'/run',{});alert(n+': '+(r.actions.join('; ')||'no actions'));vStaff()}
+async function toggleJob(n){await post('/api/staff/automation/jobs/'+n+'/toggle',{});vStaff()}
+async function toggleRule(id){await post('/api/staff/automation/rules/'+id+'/toggle',{});vStaff()}
+async function hrmsCreate(){await post('/api/staff/hrms',{kind:$('#h_kind').value,title:$('#h_title').value,employee_id:+$('#h_emp').value||undefined,data:{amount:+$('#h_amt').value||undefined}});vStaff()}
+async function hrmsAct(id,a){await post(`/api/staff/hrms/${id}/${a}`,{});vStaff()}
+
+async function aiChatUI(el){
+ el.innerHTML=`<h3>Admin AI Assistant</h3><p class="mut">Ask about the whole system — offline engine, EN/BN/Banglish. Actions need your confirmation and are audit-logged.</p>
+ <div>${['Headcount koyjon?','Late list dao','Pending leave?','Payroll total?','Top candidates','Monthly insights dao','Approve leave','Generate month pack'].map(q=>`<button class="btn ghost" style="margin:2px" onclick="document.getElementById('ai_q').value='${q}';aiSend()">${q}</button>`).join('')}</div>
+ <div id="ai_log" style="margin:12px 0"></div>
+ <div class="row"><input id="ai_q" placeholder="Ask anything about HR data…" aria-label="AI question" onkeydown="if(event.key==='Enter')aiSend()">
+ <button class="btn gold" onclick="aiSend()">Ask</button></div>`;
+ const h=await api('/api/staff/ai/history').catch(()=>[]);
+ $('#ai_log').innerHTML=h.slice(0,6).reverse().map(x=>`<p><b>You:</b> ${esc(x.question)}<br><b>AI:</b> ${esc(x.answer)}</p>`).join('');
+}
+let aiPending=null;
+async function aiSend(){const q=$('#ai_q').value;if(!q)return;
+ const r=await post('/api/staff/ai/chat',{message:q});
+ $('#ai_log').innerHTML+=`<p><b>You:</b> ${esc(q)}<br><b>AI:</b> ${esc(r.answer)}</p>`;
+ if(r.needs_confirmation&&r.action){aiPending=r.action;
+  $('#ai_log').innerHTML+=`<button class="btn gold" onclick="aiConfirm()">Confirm: ${esc(r.action.label)}</button>`}
+ $('#ai_q').value=''}
+async function aiConfirm(){const r=await post('/api/staff/ai/chat',{confirm:true,action:aiPending});
+ $('#ai_log').innerHTML+=`<p><b>AI:</b> ${esc(r.answer)}</p>`;aiPending=null}
+
+function crudBar(table){return `<div class="card" role="toolbar" aria-label="Bulk actions">
+ <label><input type="checkbox" style="width:auto" onchange="document.querySelectorAll('.sel-${table}').forEach(x=>x.checked=this.checked)"> Select all</label>
+ <button class="btn ghost" onclick="bulkCrud('${table}','delete')">Bulk delete</button>
+ <button class="btn ghost" onclick="bulkCrud('${table}','approve')">Bulk approve</button>
+ <button class="btn ghost" onclick="bulkCrud('${table}','reject')">Bulk reject</button>
+ <button class="btn ghost" onclick="bulkExport('${table}')">Bulk export CSV</button></div>`}
+async function bulkCrud(table,action){const ids=[...document.querySelectorAll('.sel-'+table+':checked')].map(x=>+x.value);
+ if(!ids.length)return alert('Select rows first');
+ if(action==='delete'&&!confirm('Soft-delete '+ids.length+' record(s)? They go to Trash.'))return;
+ await post('/api/staff/crud/'+table,{bulk:true,ids,action});vStaff()}
+async function bulkExport(table){const ids=[...document.querySelectorAll('.sel-'+table+':checked')].map(x=>+x.value);
+ const r=await fetch('/api/staff/crud/'+table,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({bulk:true,ids,action:'export'})});
+ const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=table+'.csv';a.click()}
+async function crudEdit(table,id,field){const v=prompt('New value for '+field);if(v===null)return;
+ await api('/api/staff/crud/'+table,{method:'PUT',body:JSON.stringify({id,[field]:v})});vStaff()}
+async function crudDelete(table,id){if(!confirm('Soft-delete this record? It can be restored from Trash.'))return;
+ await api('/api/staff/crud/'+table,{method:'DELETE',body:JSON.stringify({id})});vStaff()}
+async function crudRestore(table,id){await post(`/api/staff/crud/${table}/${id}/restore`,{});vStaff()}
+
 (async()=>{if(token){try{me=await api('/api/auth/me')}catch{token=''}}nav();go('jobs')})();
 </script></body></html>
