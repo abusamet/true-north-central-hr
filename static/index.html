@@ -41,22 +41,33 @@ async function api(p,opt={}){const r=await fetch(p,{headers:{'Content-Type':'app
  const t=await r.text(); let d; try{d=JSON.parse(t)}catch{d=t}
  if(!r.ok) throw new Error(d.error||t); return d}
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
-function nav(){const items=[['jobs','Jobs'],['notices','Notices']];
+function nav(){const items=[['jobs','Jobs'],['guest','Guest Dashboard'],['checkin','Exam Check-In'],['viva','Viva Panel'],['examiner','Examiner'],['joining','Joining'],['notices','Notices']];
  if(me){items.push(['mine','My Applications'],['exam','Exam'],['profile','Profile']);
   if(me.role!=='Candidate')items.push(['admin','HR Admin'],['people','People & Payroll'])}
  items.push(me?['logout','Logout ('+me.name.split(' ')[0]+')']:['login','Login / Register']);
  $('#nav').innerHTML=items.map(([v,l])=>`<button class="${view===v?'on':''}" onclick="go('${v}')">${esc(l)}</button>`).join('')}
 async function go(v){if(v==='logout'){token='';me=null;localStorage.removeItem('tnhr_token');v='jobs'}view=v;nav();
  $('#hero').style.display=v==='jobs'?'block':'none';
- try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices}[v]||vJobs)()}
+ try{await ({jobs:vJobs,login:vLogin,mine:vMine,exam:vExam,profile:vProfile,admin:vAdmin,people:vPeople,notices:vNotices,guest:vGuest,checkin:vCheckin,viva:vViva,examiner:vExaminer,joining:vJoining}[v]||vJobs)()}
  catch(e){app.innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
 async function vJobs(){const org=await api('/api/org');
  app.innerHTML=`<div class="card" style="margin-bottom:16px"><div class="row">
  <input id="q" placeholder="Search keyword…"><select id="dept"><option value="">All departments</option>${org.departments.map(d=>`<option>${esc(d.name)}</option>`).join('')}</select>
  <select id="loc"><option value="">All locations</option><option>Dhaka</option><option>Chattogram</option><option>Remote</option></select>
  <select id="typ"><option value="">All types</option><option>Full-time</option><option>Internship</option><option>Part-time</option></select>
- <button class="btn gold" onclick="searchJobs()">Search</button></div></div><div class="grid" id="jobgrid"></div>`;
- searchJobs()}
+ <button class="btn gold" onclick="searchJobs()">Search</button></div></div><div class="grid" id="jobgrid"></div>
+ <div id="portals"></div>`;
+ searchJobs();loadPortals()}
+async function loadPortals(){try{const p=await api('/api/portals');
+ $('#portals').innerHTML=`<h2 style="margin-top:36px">Central HR Portals</h2><div class="grid">
+ ${p.portals.map(x=>`<div class="card"><h3>${esc(x.name)}</h3><p class="mut">${esc(x.tagline)}</p>
+ <button class="btn gold" onclick="go('${x.view}')">Open Portal</button></div>`).join('')}</div>
+ <h2 style="margin-top:32px">Our Operating Companies</h2><div class="grid">
+ ${p.company_categories.map(c=>`<div class="card"><h3>${esc(c.category)}</h3><p class="mut">${esc(c.blurb)}</p>
+ ${p.companies.filter(co=>co.category===c.category).map(co=>`<span class="pill gold">${esc(co.name)}</span>`).join('')}</div>`).join('')}</div>
+ <h2 style="margin-top:32px">People Lifecycle</h2><div class="grid">
+ ${p.lifecycle_pillars.map((x,i)=>`<div class="card"><span class="pill gold">Step ${i+1}</span><h3>${esc(x.name)}</h3>
+ <p class="mut">${esc(x.blurb)}</p></div>`).join('')}</div>`}catch(e){}}
 async function searchJobs(){const p=new URLSearchParams({q:$('#q').value,department:$('#dept').value,location:$('#loc').value,type:$('#typ').value});
  const jobs=await api('/api/jobs?'+p);
  $('#jobgrid').innerHTML=jobs.length?jobs.map(j=>`<div class="card"><h3>${esc(j.title)}</h3>
@@ -88,7 +99,18 @@ function vLogin(){app.innerHTML=`<div class="row"><div class="card"><h3>Login</h
  <p class="mut">Sandbox demo accounts are listed in the README.</p></div>
  <div class="card"><h3>Create candidate account</h3><label>Full name</label><input id="rg_name">
  <label>Email</label><input id="rg_email"><label>Password (8+ chars)</label><input id="rg_pw" type="password">
- <button class="btn" onclick="doRegister()">Register</button></div></div>`}
+ <button class="btn" onclick="doRegister()">Register</button></div></div>
+ <div class="card" style="margin-top:16px"><h3>Staff self-registration</h3><div id="sm"></div>
+ <p class="mut">For True North employees. Your account activates after Super Admin approval.</p>
+ <div class="row"><div><label>Full name</label><input id="st_name"></div><div><label>Work email</label><input id="st_email"></div>
+ <div><label>Password (8+ chars)</label><input id="st_pw" type="password"></div>
+ <div><label>Role</label><select id="st_role"><option>Employee</option><option>HR Admin</option><option>Dept Head</option><option>Finance</option><option>Super Admin</option></select></div>
+ <div><label>Department</label><input id="st_dept"></div></div>
+ <button class="btn gold" onclick="doStaffRegister()">Request Staff Account</button></div>`}
+async function doStaffRegister(){try{const r=await post('/api/auth/staff-register',{name:$('#st_name').value,
+ email:$('#st_email').value,password:$('#st_pw').value,role:$('#st_role').value,department:$('#st_dept').value});
+ $('#sm').innerHTML=`<div class="msg">✅ ${esc(r.note)}</div>`}
+ catch(e){$('#sm').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
 async function doLogin(){try{const r=await post('/api/auth/login',{email:$('#li_email').value,password:$('#li_pw').value});
  token=r.token;me=r.user;localStorage.setItem('tnhr_token',token);go(me.role==='Candidate'?'mine':'admin')}
  catch(e){$('#m').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}}
@@ -132,7 +154,8 @@ async function submitExam(){if(!examState)return;const answers={};
 async function vNotices(){const n=await api('/api/notices');
  app.innerHTML='<h2>Notices</h2>'+n.map(x=>`<div class="card" style="margin-bottom:12px"><h3>${esc(x.title)}</h3>
  <div class="mut">${esc(x.created)} · ${esc(x.audience)}</div><p>${esc(x.body)}</p></div>`).join('')}
-function vProfile(){app.innerHTML=`<div class="card"><h3>My Profile</h3><div id="m"></div>
+async function vProfile(){let s=null;try{s=await api('/api/profile-strength')}catch(e){}
+ app.innerHTML=`<div class="card"><h3>My Profile</h3><div id="m"></div>${strengthHtml(s)}
  <label>Name</label><input id="pf_name" value="${esc(me.name)}"><label>Email</label><input value="${esc(me.email)}" disabled>
  <label>Phone</label><input id="pf_phone" value="${esc(me.profile.phone||'')}"><label>Skills</label><input id="pf_skills" value="${esc(me.profile.skills||'')}">
  <button class="btn gold" onclick="saveProfile()">Save</button></div>`}
@@ -171,7 +194,17 @@ async function vAdmin(){const [s,apps,jobs,attempts,org]=await Promise.all([api(
  <td><button class="btn ghost" onclick="markWritten(${t.id})">Save</button></td></tr>`).join('')}</table>
  <div class="card" style="margin-top:16px"><h3>Broadcast Notice</h3><input id="nt_title" placeholder="Title">
  <textarea id="nt_body" placeholder="Message to candidates/employees"></textarea>
- <button class="btn gold" onclick="sendNotice()">Send Notice</button></div><div id="adminmsg"></div>`}
+ <button class="btn gold" onclick="sendNotice()">Send Notice</button></div><div id="pendingstaff"></div><div id="adminmsg"></div>`;
+ loadPendingStaff()}
+async function loadPendingStaff(){if(!me||me.role!=='Super Admin')return;
+ try{const p=await api('/api/admin/staff-pending');
+ $('#pendingstaff').innerHTML='<h3 style="margin-top:24px">Staff Activation Queue</h3>'+(p.length?
+ `<table><tr><th>Name</th><th>Email</th><th>Requested role</th><th>Department</th><th></th></tr>
+ ${p.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.email)}</td><td>${esc(x.requested_role)}</td><td>${esc(x.department||'')}</td>
+ <td><button class="btn gold" onclick="staffAct(${x.id},'approve')">Approve</button>
+ <button class="btn ghost" onclick="staffAct(${x.id},'reject')">Reject</button></td></tr>`).join('')}</table>`
+ :'<p class="mut">No pending staff registrations.</p>')}catch(e){}}
+async function staffAct(id,a){await post(`/api/admin/staff/${id}/${a}`,{});go('admin')}
 function filterApps(){const q=$('#aq').value.toLowerCase();
  document.querySelectorAll('#apptable tr[data-hay]').forEach(tr=>tr.style.display=tr.dataset.hay.includes(q)?'':'none')}
 async function createJob(){await post('/api/jobs',{title:$('#nj_title').value,company:$('#nj_company').value,
@@ -211,5 +244,90 @@ async function attend(id,action){await post('/api/attendance',{employee_id:id,ac
 async function applyLeave(){await post('/api/leaves',{employee_id:+$('#lv_emp').value,kind:$('#lv_kind').value,
  start:$('#lv_start').value,end:$('#lv_end').value,reason:$('#lv_reason').value});go('people')}
 async function leaveAct(id,a){await post(`/api/leaves/${id}/${a}`,{});go('people')}
+function strengthHtml(s){if(!s)return '';return `<div style="margin:12px 0"><b>Application Profile Strength: ${s.score}/100</b>
+ <span class="pill gold">${esc(s.label)}</span><div style="background:#e6ebf5;border-radius:8px;height:12px;margin:6px 0">
+ <div style="width:${s.score}%;background:linear-gradient(90deg,var(--navy),var(--gold));height:12px;border-radius:8px"></div></div>
+ ${Object.entries(s.categories).map(([k,v])=>`<span class="pill">${k} ${v.score}/${v.max}</span>`).join('')}
+ ${s.boosts.length?`<p class="mut"><b>Boost your profile:</b> ${s.boosts.slice(0,3).map(b=>esc(b.prompt)+' (+'+b.points+')').join(' · ')}</p>`:''}
+ <p class="mut">Strength is guidance only — it never blocks you from applying.</p></div>`}
+function guestForm(title,btn,fn){return `<div class="card" style="max-width:520px;margin:auto"><h3>${title}</h3><div id="gm"></div>
+ <label>Application Code</label><input id="g_code" placeholder="TN-2026-0001">
+ <label>Mobile number</label><input id="g_mobile" placeholder="01XXXXXXXXX">
+ <button class="btn gold" onclick="${fn}()">${btn}</button></div><div id="gout" style="margin-top:16px"></div>`}
+const gCred=()=>({code:$('#g_code').value,mobile:$('#g_mobile').value});
+function gErr(e){$('#gm').innerHTML=`<div class="msg" style="background:#fbe7e5">${esc(e.message)}</div>`}
+function vGuest(){app.innerHTML='<h2>Guest Dashboard</h2><p class="mut">Track your application without a password — just your Application Code and mobile.</p>'+guestForm('Guest sign-in','View Dashboard','doGuest')}
+async function doGuest(){try{const r=await post('/api/guest/login',gCred());const d=r.dashboard;
+ $('#gout').innerHTML=`<div class="card"><h3>${esc(d.candidate)} <span class="pill gold">${esc(d.app_id)}</span>
+ <span class="pill ok">${esc(d.status)}</span></h3><div class="mut">${esc(d.job_title)} · ${esc(d.company)} · ${esc(d.department)}</div>
+ <div class="pipe">${PIPE.map(s=>`<span class="${PIPE.indexOf(s)<PIPE.indexOf(d.status)?'done':s===d.status?'now':''}">${s}</span>`).join('')}</div>
+ ${d.roll?`<div class="admit"><b>🎫 Admit Card</b> — Roll <b>${esc(d.roll)}</b> · Exam ${esc(d.exam_at)}</div>`:''}
+ ${strengthHtml(d.profile_strength)}
+ ${d.checkin?`<p class="mut">✅ Exam checked in at ${esc(d.checkin.checked_at)}</p>`:''}</div>`}catch(e){gErr(e)}}
+function vCheckin(){app.innerHTML='<h2>Exam Check-In & Written Test Status</h2>'+guestForm('Exam check-in','Check In','doCheckin')+
+ `<div class="card" style="max-width:520px;margin:16px auto"><h3>Written test & result status</h3>
+ <p class="mut">Use the same Application Code + mobile above.</p>
+ <button class="btn" onclick="doWrittenStatus()">Check Result Status</button><div id="wout"></div></div>`}
+async function doCheckin(){if(!confirm('Check-in is final and cannot be undone. The exam timer cannot be paused and answers auto-submit at time-up. Continue?'))return;
+ try{const r=await post('/api/exam/checkin',gCred());
+ $('#gout').innerHTML=`<div class="msg">✅ ${r.already_checked_in?'Already checked in':'Checked in'} at <b>${esc(r.checked_at)}</b> (${esc(r.app_id)}).<br>${esc(r.warning)}</div>
+ <button class="btn gold" onclick="go('exam')">Go to Exam</button>`}catch(e){gErr(e)}}
+async function doWrittenStatus(){try{const r=await post('/api/guest/written-status',gCred());
+ $('#wout').innerHTML=r.results.length?r.results.map(x=>`<div class="card" style="margin-top:10px"><h3>${esc(x.exam)}</h3>
+ <span class="pill gold">${esc(x.status)}</span><p class="mut">MCQ: ${x.mcq_score??'—'}/${x.mcq_total??'—'}
+ ${x.written_marks!=null?`· Written: <b>${x.written_marks}</b>`:''}${x.remarks?`<br>Remarks: ${esc(x.remarks)}`:''}</p></div>`).join('')
+ :'<p class="mut">No exam attempt found yet.</p>'}catch(e){gErr(e)}}
+let panelToken='',examinerToken='';
+function vViva(){app.innerHTML=`<h2>Viva Guest Panel</h2><div class="card" style="max-width:520px;margin:auto"><h3>Panelist sign-in</h3><div id="gm"></div>
+ <label>Panelist ID</label><input id="p_code" placeholder="PANEL-001"><label>Passcode</label><input id="p_pass" type="password">
+ <button class="btn gold" onclick="doPanelLogin()">Sign In</button></div><div id="gout" style="margin-top:16px"></div>`}
+async function doPanelLogin(){try{const r=await post('/api/panel/login',{code:$('#p_code').value,passcode:$('#p_pass').value});
+ panelToken=r.token;const s=await api('/api/panel/sessions',{headers:{'Content-Type':'application/json',Authorization:'Bearer '+panelToken}});
+ $('#gout').innerHTML='<h3>Assigned viva sessions</h3>'+(s.length?s.map(v=>`<div class="card" style="margin-bottom:12px">
+ <h3>${esc(v.candidate)} <span class="pill gold">${esc(v.app_id)}</span> <span class="pill">${esc(v.status)}</span></h3>
+ <div class="mut">${esc(v.job_title)} · ${esc(v.at)} · ${esc(v.venue)}</div>
+ ${v.status==='Scored'?`<p class="mut">Score: <b>${v.score}/100</b> · ${esc(v.remarks||'')}</p>`
+ :`<div class="row"><input id="vs${v.id}" type="number" min="0" max="100" placeholder="Score /100">
+ <input id="vr${v.id}" placeholder="Remarks"><button class="btn gold" onclick="submitViva(${v.id})">Submit Score</button></div>`}</div>`).join('')
+ :'<p class="mut">No sessions assigned.</p>')}catch(e){gErr(e)}}
+async function submitViva(id){try{await api(`/api/panel/sessions/${id}/score`,{method:'POST',
+ headers:{'Content-Type':'application/json',Authorization:'Bearer '+panelToken},
+ body:JSON.stringify({score:+$('#vs'+id).value,remarks:$('#vr'+id).value})});doPanelLogin()}catch(e){alert(e.message)}}
+function vExaminer(){app.innerHTML=`<h2>External Examiner — Blind Marking</h2><div class="card" style="max-width:520px;margin:auto"><h3>Examiner sign-in</h3><div id="gm"></div>
+ <label>Examiner ID</label><input id="e_code" placeholder="EXAMINER-001"><label>Passcode</label><input id="e_pass" type="password">
+ <button class="btn gold" onclick="doExaminerLogin()">Sign In</button>
+ <p class="mut">Scripts are blind — candidate identity is never shown.</p></div><div id="gout" style="margin-top:16px"></div>`}
+async function doExaminerLogin(){try{const r=await post('/api/examiner/login',{code:$('#e_code').value,passcode:$('#e_pass').value});
+ examinerToken=r.token;const q=await api('/api/examiner/queue',{headers:{'Content-Type':'application/json',Authorization:'Bearer '+examinerToken}});
+ $('#gout').innerHTML='<h3>Blind marking queue</h3>'+(q.length?q.map(t=>`<div class="card" style="margin-bottom:12px">
+ <h3>${esc(t.exam)} <span class="pill gold">Script #${t.attempt_id}</span></h3>
+ ${t.written.map(w=>`<p><b>${esc(w.question)}</b> (${w.marks} marks)</p><div class="admit">${esc(w.answer)||'<span class="mut">(blank)</span>'}</div>`).join('')}
+ <div class="row" style="margin-top:10px"><input id="em${t.attempt_id}" type="number" min="0" max="${t.written_total}" placeholder="Marks /${t.written_total}">
+ <input id="er${t.attempt_id}" placeholder="Remarks"><button class="btn gold" onclick="submitMark(${t.attempt_id})">Submit Marks</button></div></div>`).join('')
+ :'<p class="mut">Queue is empty — all scripts marked.</p>')}catch(e){gErr(e)}}
+async function submitMark(id){try{await api(`/api/examiner/attempts/${id}/mark`,{method:'POST',
+ headers:{'Content-Type':'application/json',Authorization:'Bearer '+examinerToken},
+ body:JSON.stringify({marks:+$('#em'+id).value,remarks:$('#er'+id).value})});doExaminerLogin()}catch(e){alert(e.message)}}
+function vJoining(){app.innerHTML=`<h2>Joining & Onboarding</h2><div class="card" style="max-width:560px;margin:auto"><h3>Appointee access</h3><div id="gm"></div>
+ <label>Application Code</label><input id="g_code" placeholder="TN-2026-0001"><label>Mobile number</label><input id="g_mobile">
+ <label>…or HR onboarding token</label><input id="j_token" placeholder="Paste token from HR">
+ <button class="btn gold" onclick="doJoining()">View Appointment & Onboarding</button></div><div id="gout" style="margin-top:16px"></div>`}
+const jCred=()=>({code:$('#g_code').value,mobile:$('#g_mobile').value,token:$('#j_token').value||undefined});
+async function doJoining(){try{const d=await post('/api/joining/access',jCred());const f=d.form||{},docs=f.documents||{};
+ $('#gout').innerHTML=`<div class="card"><h3>${esc(d.candidate)} — ${esc(d.job_title)}</h3>
+ <span class="pill gold">${esc(d.app_id)}</span><span class="pill ok">Onboarding: ${esc(d.onboarding_status)}</span>
+ <pre style="white-space:pre-wrap;font-family:Georgia,serif;background:#fffdf4;border:2px dashed var(--gold);border-radius:12px;padding:16px">${esc(d.appointment_letter)}</pre>
+ <h3>Digital self-onboarding</h3><div class="row"><div><label>Bank name</label><input id="ob_bank" value="${esc(f.bank_name||'')}"></div>
+ <div><label>Bank account no.</label><input id="ob_acct" value="${esc(f.bank_account||'')}"></div></div>
+ <div class="row"><div><label>Emergency contact name</label><input id="ob_ename" value="${esc(f.emergency_name||'')}"></div>
+ <div><label>Emergency phone</label><input id="ob_ephone" value="${esc(f.emergency_phone||'')}"></div></div>
+ <label>Document checklist (tick what you will bring / have ready)</label>
+ ${d.checklist.map(x=>`<label style="display:block;font-weight:400;color:#16233f"><input type="checkbox" id="doc_${x}" style="width:auto" ${docs[x]?'checked':''}> ${esc(x.replaceAll('_',' '))}</label>`).join('')}
+ <button class="btn gold" onclick="submitJoining()">Submit Onboarding</button><div id="jm"></div></div>`}catch(e){gErr(e)}}
+async function submitJoining(){const documents={};['nid','photo','education_certificate'].forEach(x=>documents[x]=$('#doc_'+x).checked);
+ try{const r=await post('/api/joining/submit',{...jCred(),form:{bank_name:$('#ob_bank').value,bank_account:$('#ob_acct').value,
+ emergency_name:$('#ob_ename').value,emergency_phone:$('#ob_ephone').value,documents}});
+ $('#jm').innerHTML=`<div class="msg">Onboarding ${esc(r.onboarding_status)}${r.missing.length?' — still missing: '+esc(r.missing.join(', ')):' ✅'}</div>`}
+ catch(e){alert(e.message)}}
 (async()=>{if(token){try{me=await api('/api/auth/me')}catch{token=''}}nav();go('jobs')})();
 </script></body></html>
