@@ -191,5 +191,167 @@ class ApiTests(unittest.TestCase):
     def test_unauthorized(self):
         s,d=self.call("/api/my/applications"); self.assertEqual(s,401)
 
+class PortalPureTests(unittest.TestCase):
+    FULL={"name":"Demo","phone":"01700000000","email":"d@example.com","address":"Dhaka",
+          "education":"BBA","cgpa":"3.5","passing_year":"2024","experience":"2y","current_company":"X",
+          "designation":"Exec","training":"Course","skills":"Excel","linkedin":"in/demo",
+          "portfolio":"example.com","expected_salary":40000,"joining":"Immediate","career_objective":"Grow"}
+    def test_strength_empty(self):
+        s=app.profile_strength({}); self.assertEqual(s["score"],0); self.assertFalse(s["blocks_applying"])
+    def test_strength_full_100(self): self.assertEqual(app.profile_strength(self.FULL)["score"],100)
+    def test_strength_categories_sum(self):
+        s=app.profile_strength(self.FULL)
+        self.assertEqual(sum(v["score"] for v in s["categories"].values()),100)
+        self.assertEqual(set(s["categories"]),{"Personal","Education","Work","Training","Social","Career"})
+    def test_strength_boosts_for_missing(self):
+        s=app.profile_strength({"name":"Demo"})
+        self.assertGreater(len(s["boosts"]),5); self.assertTrue(all(b["prompt"] for b in s["boosts"]))
+    def test_normalize_mobile(self):
+        self.assertEqual(app.normalize_mobile("+880 1700-000000"),"01700000000")
+        self.assertEqual(app.normalize_mobile("1700000000"),"01700000000")
+    def test_appointment_letter(self):
+        s=app.appointment_letter("Demo","HR Executive","True North Digital",45000,"2027-01-01")
+        self.assertIn("Appointment Letter",s); self.assertIn("45,000",s)
+    def test_onboarding_complete(self):
+        ok,missing=app.onboarding_complete({"bank_name":"B","bank_account":"1","emergency_name":"E",
+            "emergency_phone":"01","documents":{"nid":True,"photo":True,"education_certificate":True}})
+        self.assertTrue(ok); self.assertEqual(missing,[])
+    def test_onboarding_missing(self):
+        ok,missing=app.onboarding_complete({}); self.assertFalse(ok); self.assertIn("bank_name",missing)
+    def test_portal_catalog(self):
+        self.assertEqual(len(app.PORTALS),6); self.assertEqual(len(app.LIFECYCLE_PILLARS),6)
+
+class PortalApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app.init_db()
+        cls.srv=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+        cls.port=cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever,daemon=True).start()
+    @classmethod
+    def tearDownClass(cls): cls.srv.shutdown()
+    def call(self,path,method="GET",body=None,token=None):
+        req=urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type":"application/json",**( {"Authorization":"Bearer "+token} if token else {})})
+        try:
+            with urllib.request.urlopen(req) as r:
+                t=r.read().decode()
+                try: return r.status,json.loads(t)
+                except Exception: return r.status,t
+        except urllib.error.HTTPError as e:
+            t=e.read().decode()
+            try: return e.code,json.loads(t)
+            except Exception: return e.code,t
+    def login(self,email,pw):
+        s,d=self.call("/api/auth/login","POST",{"email":email,"password":pw}); self.assertEqual(s,200); return d["token"]
+    def guest(self):
+        s,d=self.call("/api/guest/login","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        self.assertEqual(s,200); return d
+    def test_portals_endpoint(self):
+        s,d=self.call("/api/portals"); self.assertEqual(len(d["portals"]),6)
+        self.assertGreaterEqual(len(d["company_categories"]),4)
+    def test_strength_endpoint(self):
+        s,d=self.call("/api/profile-strength","POST",{"profile":{"name":"Demo","skills":"Excel"}})
+        self.assertGreater(d["score"],0); self.assertFalse(d["blocks_applying"])
+    def test_apply_low_strength_not_blocked(self):
+        s,d=self.call("/api/auth/register","POST",{"name":"Low Prof","email":"lowprof@example.com","password":"Test@12345"})
+        s,d=self.call("/api/apply","POST",{"job_id":3,"cv":{}},d["token"])
+        self.assertEqual(s,200); self.assertEqual(d["profile_strength"]["score"],0)
+    def test_guest_login_and_dashboard(self):
+        d=self.guest(); self.assertEqual(d["dashboard"]["app_id"],"TN-2026-0001")
+        s,d2=self.call("/api/guest/dashboard",token=d["token"]); self.assertEqual(s,200)
+        self.assertIn("profile_strength",d2)
+    def test_guest_wrong_mobile(self):
+        s,d=self.call("/api/guest/login","POST",{"code":"TN-2026-0001","mobile":"01999999999"})
+        self.assertEqual(s,401)
+    def test_guest_intl_mobile_format(self):
+        s,d=self.call("/api/guest/login","POST",{"code":"tn-2026-0001","mobile":"+8801700000000"})
+        self.assertEqual(s,200)
+    def test_checkin_irreversible(self):
+        s,d=self.call("/api/exam/checkin","POST",{"code":"TN-2026-0001","mobile":"01700000000","exam_id":1})
+        self.assertEqual(s,200); first=d["checked_at"]; self.assertIn("cannot be paused",d["warning"])
+        s,d=self.call("/api/exam/checkin","POST",{"code":"TN-2026-0001","mobile":"01700000000","exam_id":1})
+        self.assertTrue(d["already_checked_in"]); self.assertEqual(d["checked_at"],first)
+    def test_written_status(self):
+        t=self.login("candidate@example.com","Candidate@123")
+        s,d=self.call("/api/exams/1/start","POST",{},t)
+        self.call("/api/exams/1/submit","POST",{"attempt_id":d["attempt_id"],
+            "answers":{"0":"Admit card","3":"Improve updates."}},t)
+        s,d=self.call("/api/guest/written-status","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        self.assertEqual(s,200); self.assertGreaterEqual(len(d["results"]),1)
+    def test_panel_login_sessions_score(self):
+        s,d=self.call("/api/panel/login","POST",{"code":"PANEL-001","passcode":"Panel@123"})
+        self.assertEqual(s,200); tok=d["token"]
+        s,sessions=self.call("/api/panel/sessions",token=tok); self.assertGreaterEqual(len(sessions),1)
+        v=[x for x in sessions if x["status"]!="Scored"]
+        if v:
+            s,d=self.call(f"/api/panel/sessions/{v[0]['id']}/score","POST",{"score":82,"remarks":"Confident"},tok)
+            self.assertEqual(s,200)
+            s,d=self.call(f"/api/panel/sessions/{v[0]['id']}/score","POST",{"score":90},tok)
+            self.assertEqual(s,409)
+    def test_panel_bad_passcode(self):
+        s,d=self.call("/api/panel/login","POST",{"code":"PANEL-001","passcode":"wrong"}); self.assertEqual(s,401)
+    def test_panel_score_range(self):
+        s,d=self.call("/api/panel/login","POST",{"code":"PANEL-001","passcode":"Panel@123"})
+        tok=d["token"]
+        s,sessions=self.call("/api/panel/sessions",token=tok)
+        if sessions:
+            s,d=self.call(f"/api/panel/sessions/{sessions[0]['id']}/score","POST",{"score":150},tok)
+            self.assertEqual(s,400)
+    def test_examiner_blind_queue_and_mark(self):
+        s,d=self.call("/api/examiner/login","POST",{"code":"EXAMINER-001","passcode":"Examiner@123"})
+        self.assertEqual(s,200); tok=d["token"]
+        s,q=self.call("/api/examiner/queue",token=tok); self.assertEqual(s,200)
+        blob=json.dumps(q)
+        self.assertNotIn("Demo Candidate",blob); self.assertNotIn("candidate@example.com",blob)
+        self.assertNotIn("TN-2026-0001",blob)
+        if q:
+            s,d=self.call(f"/api/examiner/attempts/{q[0]['attempt_id']}/mark","POST",
+                          {"marks":7,"remarks":"Clear structure"},tok)
+            self.assertEqual(s,200)
+            s,d=self.call(f"/api/examiner/attempts/{q[0]['attempt_id']}/mark","POST",{"marks":7},tok)
+            self.assertEqual(s,409)
+    def test_examiner_marks_range(self):
+        s,d=self.call("/api/examiner/login","POST",{"code":"EXAMINER-001","passcode":"Examiner@123"})
+        tok=d["token"]
+        s,q=self.call("/api/examiner/queue",token=tok)
+        if q:
+            s,d=self.call(f"/api/examiner/attempts/{q[0]['attempt_id']}/mark","POST",{"marks":999},tok)
+            self.assertEqual(s,400)
+    def test_joining_access_and_submit(self):
+        s,d=self.call("/api/joining/access","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        self.assertEqual(s,200); self.assertIn("Appointment Letter",d["appointment_letter"])
+        form={"bank_name":"Example Bank","bank_account":"123456","emergency_name":"Kin",
+              "emergency_phone":"01800000000","documents":{"nid":True,"photo":True,"education_certificate":True}}
+        s,d=self.call("/api/joining/submit","POST",{"code":"TN-2026-0001","mobile":"01700000000","form":form})
+        self.assertEqual(d["onboarding_status"],"Submitted"); self.assertEqual(d["missing"],[])
+    def test_joining_token_flow(self):
+        t=self.login("hr@truenorthdigital.tech","Hr@12345")
+        s,d=self.call("/api/admin/onboarding/invite","POST",{"application_id":1},t); self.assertEqual(s,200)
+        s,d=self.call("/api/joining/access","POST",{"token":d["token"]})
+        self.assertEqual(s,200); self.assertEqual(d["app_id"],"TN-2026-0001")
+    def test_joining_bad_token(self):
+        s,d=self.call("/api/joining/access","POST",{"token":"nope"}); self.assertEqual(s,401)
+    def test_staff_register_pending_then_approve(self):
+        s,d=self.call("/api/auth/staff-register","POST",{"name":"New Staff","email":"staff1@example.com",
+                      "password":"Staff@123","role":"Finance","department":"Finance"})
+        self.assertEqual(s,200); self.assertEqual(d["status"],"Pending Activation")
+        s,d=self.call("/api/auth/login","POST",{"email":"staff1@example.com","password":"Staff@123"})
+        self.assertEqual(s,403)
+        t=self.login("admin@truenorthdigital.tech","Admin@123")
+        s,pending=self.call("/api/admin/staff-pending",token=t)
+        mine=[p for p in pending if p["email"]=="staff1@example.com"]; self.assertEqual(len(mine),1)
+        s,d=self.call(f"/api/admin/staff/{mine[0]['id']}/approve","POST",{},t); self.assertEqual(s,200)
+        s,d=self.call("/api/auth/login","POST",{"email":"staff1@example.com","password":"Staff@123"})
+        self.assertEqual(s,200); self.assertEqual(d["user"]["role"],"Finance")
+    def test_staff_bad_role(self):
+        s,d=self.call("/api/auth/staff-register","POST",{"name":"X","email":"x1@example.com",
+                      "password":"Staff@123","role":"Candidate"})
+        self.assertEqual(s,400)
+    def test_staff_approve_super_only(self):
+        t=self.login("hr@truenorthdigital.tech","Hr@12345")
+        s,d=self.call("/api/admin/staff-pending",token=t); self.assertEqual(s,403)
+
 if __name__=="__main__":
     unittest.main()
