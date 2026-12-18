@@ -969,3 +969,39 @@ class UiRedesignTests(unittest.TestCase):
                    "vViva", "vExaminer", "vJoining", "vOrg", "vStaff",
                    "vAdmin", "vPeople", "vMine", "vProfile", "vNotices"]:
             self.assertIn("function " + fn, self.html)
+
+class UiV06Tests(unittest.TestCase):
+    """v0.6.0 reference-style layout, original True North copy/branding."""
+    @classmethod
+    def setUpClass(cls):
+        import pathlib
+        cls.html = pathlib.Path(__file__).resolve().parent.parent.joinpath(
+            "static", "index.html").read_text(encoding="utf-8")
+    def test_homepage_hero_and_nav(self):
+        for marker in ["function vHome", "hero2", "One Central Command for Every True North Company",
+                       "Access Staff Hub", "Apply for Open Positions", "hero-stats",
+                       "topnav", "Portals", "Capabilities", "Governance", "signin-btn"]:
+            self.assertIn(marker, self.html)
+    def test_entry_points_capabilities_governance(self):
+        for marker in ["Choose Your Entry Point", "Staff &amp; Management Hub",
+                       "Careers &amp; Digital Apply", "Online MCQ Exam Portal",
+                       "Viva Voce Guest Portal", "External Examiner Portal",
+                       "Appointment Letter &amp; Joining", "Operational Capabilities",
+                       "AI Question Bank", "Labour Law", "Biometric Attendance",
+                       "Document Vault", "Clear Reporting Lines",
+                       "Direct Under Central Admin", "Direct Under Chairman"]:
+            self.assertIn(marker, self.html)
+    def test_staff_signin_card(self):
+        for marker in ["auth-card", "auth-head", "btn-google", "Sign in with Google",
+                       "or Manual Email / Username", "btn-teal", "public-portals",
+                       "Back to True North Homepage", "IT Auth Setup"]:
+            self.assertIn(marker, self.html)
+    def test_careers_list_and_detail(self):
+        for marker in ["careers-bar", "careers-tabs", "Open Circulars", "Exam Hall",
+                       "Search post, company, department", "job-card", "job-detail",
+                       "Role Summary", "Requirements &amp; Experience", "COMPENSATION",
+                       "locked-banner", "CV Locked for This Post", "applied-badge"]:
+            self.assertIn(marker, self.html)
+    def test_no_reference_branding_or_personal_data(self):
+        for banned in ["ABG", "Anvir", "Bashundhara", "abgcentral"]:
+            self.assertNotIn(banned, self.html)
