@@ -16,7 +16,30 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("TNHR_DB", ROOT / "data.sqlite3"))
 PORT = int(os.environ.get("TNHR_PORT", "8801"))
 PIPELINE = ["Applied", "Screening", "Shortlisted", "Exam", "Interview", "Offer", "Hired", "Rejected"]
-ROLES = ["Super Admin", "HR", "Dept Head", "Candidate"]
+ROLES = ["Super Admin", "HR Admin", "HR", "Dept Head", "Finance", "Employee", "Candidate"]
+STAFF_ROLES = ["Super Admin", "HR Admin", "Dept Head", "Finance", "Employee"]
+PORTALS = [
+    {"key": "career", "name": "Career Portal", "tagline": "Discover open roles across True North companies and apply in minutes.", "view": "jobs"},
+    {"key": "guest", "name": "Guest Dashboard", "tagline": "No password needed — track your application with your Application Code and mobile number.", "view": "guest"},
+    {"key": "checkin", "name": "Exam Check-In", "tagline": "Check in for your written test and see your result status afterwards.", "view": "checkin"},
+    {"key": "viva", "name": "Viva Guest Panel", "tagline": "Invited panelists sign in to see assigned viva sessions and submit scores.", "view": "viva"},
+    {"key": "examiner", "name": "External Examiner", "tagline": "Blind marking queue — scripts are scored without candidate identity.", "view": "examiner"},
+    {"key": "joining", "name": "Joining & Onboarding", "tagline": "View your appointment letter and complete digital self-onboarding.", "view": "joining"},
+]
+COMPANY_CATEGORIES = [
+    {"category": "Digital Agency", "blurb": "Marketing, creative and client growth teams."},
+    {"category": "Media & Content", "blurb": "Publishing, production and audience teams."},
+    {"category": "Fintech & Operations", "blurb": "Payments, merchant success and operations teams."},
+    {"category": "Technology", "blurb": "Product, engineering and platform teams."},
+]
+LIFECYCLE_PILLARS = [
+    {"name": "Attract", "blurb": "Clear roles, honest requirements, one application door."},
+    {"name": "Assess", "blurb": "Structured exams and blind marking for fair shortlisting."},
+    {"name": "Select", "blurb": "Panel viva with scored, recorded decisions."},
+    {"name": "Onboard", "blurb": "Digital joining paperwork before day one."},
+    {"name": "Grow", "blurb": "Leave, attendance and development in one record."},
+    {"name": "Reward", "blurb": "Transparent payroll summaries and payslips."},
+]
 
 # ---------- pure helpers (unit-tested) ----------
 def hash_password(pw: str, salt: str | None = None) -> str:
@@ -94,6 +117,68 @@ def filter_jobs(jobs: list, q="", dept="", loc="", typ="") -> list:
         out.append(j)
     return out
 
+def normalize_mobile(m: str) -> str:
+    d = re.sub(r"\D", "", m or "")
+    if d.startswith("880"): d = d[3:]
+    if d and not d.startswith("0"): d = "0" + d
+    return d
+
+# Profile strength: category -> (max points, [(field aliases, points, boost prompt)])
+STRENGTH_RULES = {
+    "Personal": (20, [(("name", "full_name"), 6, "Add your full name as on your NID/passport"),
+                      (("phone", "mobile"), 6, "Add a mobile number HR can reach you on"),
+                      (("email",), 4, "Add your email address"),
+                      (("address", "district", "location"), 4, "Add your current address or district")]),
+    "Education": (20, [(("education", "degree"), 10, "Add your highest degree and institution"),
+                       (("result", "cgpa", "gpa"), 5, "Add your CGPA/result"),
+                       (("passing_year", "graduation_year"), 5, "Add your passing year")]),
+    "Work": (20, [(("experience", "work_experience"), 10, "Describe your work experience"),
+                  (("current_company", "employer"), 5, "Add your current/most recent employer"),
+                  (("designation", "current_role"), 5, "Add your current designation")]),
+    "Training": (15, [(("training", "certifications", "courses"), 9, "Add training or certifications"),
+                      (("skills",), 6, "List your key skills")]),
+    "Social": (10, [(("linkedin",), 5, "Add your LinkedIn profile link"),
+                    (("portfolio", "github", "website", "facebook"), 5, "Add a portfolio or social profile link")]),
+    "Career": (15, [(("expected_salary",), 5, "Add your expected salary"),
+                    (("joining", "availability", "notice_period"), 5, "Add your joining availability / notice period"),
+                    (("career_objective", "objective", "summary"), 5, "Add a short career objective")]),
+}
+
+def profile_strength(profile: dict) -> dict:
+    """Application Profile Strength /100. Guidance only — never blocks applying."""
+    p = {str(k).lower(): v for k, v in (profile or {}).items()}
+    categories, boosts, total = {}, [], 0
+    for cat, (mx, rules) in STRENGTH_RULES.items():
+        got = 0
+        for aliases, pts, boost in rules:
+            if any(str(p.get(a, "")).strip() not in ("", "None", "0") for a in aliases):
+                got += pts
+            else:
+                boosts.append({"category": cat, "points": pts, "prompt": boost})
+        categories[cat] = {"score": got, "max": mx}
+        total += got
+    boosts.sort(key=lambda b: -b["points"])
+    label = "Excellent" if total >= 85 else "Strong" if total >= 65 else "Growing" if total >= 40 else "Getting started"
+    return {"score": total, "max": 100, "label": label, "categories": categories,
+            "boosts": boosts, "blocks_applying": False}
+
+def appointment_letter(name, job, company, salary, joining):
+    return (f"{company.upper()}\nAppointment Letter\n\nDear {name},\n\n"
+            f"Welcome aboard. You are appointed as {job} at {company}.\n"
+            f"Monthly salary: BDT {salary:,.0f}\nJoining date: {joining or 'To be confirmed'}\n\n"
+            "Please complete your digital self-onboarding (bank details, emergency contact and "
+            "document checklist) before your joining date and bring originals for verification.\n\n"
+            "This is a sandbox-generated demo letter.\n\nWarm regards,\nCentral HR\nTrue North Digital")
+
+def onboarding_complete(form: dict) -> tuple[bool, list]:
+    missing = []
+    for f in ("bank_name", "bank_account", "emergency_name", "emergency_phone"):
+        if not str((form or {}).get(f, "")).strip(): missing.append(f)
+    docs = (form or {}).get("documents", {})
+    for d in ("nid", "photo", "education_certificate"):
+        if not docs.get(d): missing.append("document:" + d)
+    return (not missing), missing
+
 def to_csv(rows: list[dict], fields: list[str]) -> str:
     buf = io.StringIO(); w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     w.writeheader()
@@ -121,12 +206,30 @@ TABLES = {
  "attendance": "id INTEGER PRIMARY KEY, employee_id INTEGER, day TEXT, check_in TEXT, check_out TEXT",
  "leaves": "id INTEGER PRIMARY KEY, employee_id INTEGER, kind TEXT, start TEXT, end TEXT, days INTEGER, reason TEXT, status TEXT DEFAULT 'Pending'",
  "audit": "id INTEGER PRIMARY KEY, actor TEXT, action TEXT, detail TEXT, created TEXT",
+ "guest_sessions": "token TEXT PRIMARY KEY, application_id INTEGER, created REAL",
+ "checkins": "id INTEGER PRIMARY KEY, application_id INTEGER UNIQUE, exam_id INTEGER, checked_at TEXT",
+ "panelists": "id INTEGER PRIMARY KEY, code TEXT UNIQUE, name TEXT, passcode TEXT",
+ "panel_sessions": "token TEXT PRIMARY KEY, panelist_id INTEGER, created REAL",
+ "viva_sessions": "id INTEGER PRIMARY KEY, application_id INTEGER, panelist_id INTEGER, at TEXT, venue TEXT, status TEXT DEFAULT 'Scheduled', score REAL, remarks TEXT, submitted_at TEXT",
+ "examiners": "id INTEGER PRIMARY KEY, code TEXT UNIQUE, name TEXT, passcode TEXT",
+ "examiner_sessions": "token TEXT PRIMARY KEY, examiner_id INTEGER, created REAL",
+ "examiner_marks": "id INTEGER PRIMARY KEY, attempt_id INTEGER, examiner_id INTEGER, marks REAL, remarks TEXT, created TEXT, UNIQUE(attempt_id, examiner_id)",
+ "onboardings": "id INTEGER PRIMARY KEY, application_id INTEGER UNIQUE, token TEXT UNIQUE, status TEXT DEFAULT 'Invited', form TEXT DEFAULT '{}', submitted_at TEXT",
 }
+# columns added after v0.1.0 — migrated in place for existing databases
+EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": "TEXT", "department": "TEXT"},
+                 "attempts": {"remarks": "TEXT"},
+                 "companies": {"category": "TEXT"}}
 
 def init_db(seed: bool = True):
     c = db()
     for t, cols in TABLES.items():
         c.execute(f"CREATE TABLE IF NOT EXISTS {t} ({cols})")
+    for t, cols in EXTRA_COLUMNS.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({t})")}
+        for col, decl in cols.items():
+            if col not in have:
+                c.execute(f"ALTER TABLE {t} ADD COLUMN {col} {decl}")
     c.commit()
     if seed and c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         seed_data(c)
@@ -143,8 +246,9 @@ def seed_data(c):
     for n, e, p, r in users:
         c.execute("INSERT INTO users(name,email,pw,role,profile) VALUES(?,?,?,?,?)",
                   (n, e, hash_password(p), r, json.dumps({"phone": "01700000000", "skills": "Communication, Excel"})))
-    for n, code in [("True North Digital", "TND"), ("True North Media", "TNM"), ("NorthPay", "NP")]:
-        c.execute("INSERT INTO companies(name,code) VALUES(?,?)", (n, code))
+    for n, code, cat in [("True North Digital", "TND", "Digital Agency"), ("True North Media", "TNM", "Media & Content"),
+                         ("NorthPay", "NP", "Fintech & Operations")]:
+        c.execute("INSERT INTO companies(name,code,category) VALUES(?,?,?)", (n, code, cat))
     for n, co in [("Human Resources", "True North Digital"), ("Marketing", "True North Digital"),
                   ("Technology", "True North Digital"), ("Sales", "True North Media"), ("Operations", "NorthPay")]:
         c.execute("INSERT INTO departments(name,company) VALUES(?,?)", (n, co))
@@ -174,8 +278,12 @@ def seed_data(c):
     c.execute("INSERT INTO exams(title,job_id,duration_min,set_name,questions,status) VALUES(?,?,?,?,?,'Published')",
               ("HR Executive — Written + MCQ", 1, 30, "Set-A", json.dumps(qs)))
     cand = c.execute("SELECT id FROM users WHERE email='candidate@example.com'").fetchone()[0]
-    cv = {"name": "Demo Candidate", "phone": "01700000000", "education": "BBA, Example University",
-          "experience": "1 year, Example Ltd", "skills": "Communication, Excel", "expected_salary": 40000, "joining": "Immediate"}
+    cv = {"name": "Demo Candidate", "phone": "01700000000", "email": "candidate@example.com",
+          "address": "Dhaka", "education": "BBA, Example University", "cgpa": "3.50", "passing_year": "2024",
+          "experience": "1 year, Example Ltd", "current_company": "Example Ltd", "designation": "Executive",
+          "training": "HR Analytics (online)", "skills": "Communication, Excel",
+          "linkedin": "https://linkedin.example/demo", "expected_salary": 40000, "joining": "Immediate",
+          "career_objective": "Grow into a central HR specialist."}
     c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,roll,exam_at,created) VALUES(?,?,?,?,?,?,?,?)",
               (make_application_id(1), 1, cand, "Exam", json.dumps(cv), make_roll(1),
                (datetime.now() + timedelta(days=3)).isoformat(timespec="minutes"), now))
@@ -187,6 +295,17 @@ def seed_data(c):
     for n, e, d, des, co, b, a in emps:
         c.execute("INSERT INTO employees(name,email,department,designation,company,basic,allowances,joined) VALUES(?,?,?,?,?,?,?,?)",
                   (n, e, d, des, co, b, a, "2026-01-01"))
+    # fictional guest-portal demo identities (sandbox only, see README)
+    c.execute("INSERT INTO panelists(code,name,passcode) VALUES(?,?,?)",
+              ("PANEL-001", "Demo Viva Panelist", hash_password("Panel@123")))
+    c.execute("INSERT INTO examiners(code,name,passcode) VALUES(?,?,?)",
+              ("EXAMINER-001", "Demo External Examiner", hash_password("Examiner@123")))
+    app_row = c.execute("SELECT id FROM applications WHERE app_id=?", (make_application_id(1),)).fetchone()
+    panel = c.execute("SELECT id FROM panelists WHERE code='PANEL-001'").fetchone()
+    if app_row and panel:
+        c.execute("INSERT INTO viva_sessions(application_id,panelist_id,at,venue) VALUES(?,?,?,?)",
+                  (app_row[0], panel[0], (datetime.now() + timedelta(days=5)).isoformat(timespec="minutes"),
+                   "True North Digital Office, Dhaka"))
     c.execute("INSERT INTO audit(actor,action,detail,created) VALUES('system','seed','Demo data seeded',?)", (now,))
     c.commit()
 
@@ -196,6 +315,41 @@ def rows(c, sql, args=()):
 def audit(c, actor, action, detail=""):
     c.execute("INSERT INTO audit(actor,action,detail,created) VALUES(?,?,?,?)",
               (actor, action, detail, datetime.now().isoformat(timespec="seconds")))
+
+def find_application_by_code_mobile(c, code, mobile):
+    """Guest identity = Application Code + the mobile on the application/profile."""
+    r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
+                  " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"
+                  " WHERE UPPER(a.app_id)=UPPER(?)", ((code or "").strip(),)).fetchone()
+    if not r: return None
+    a = dict(r); cv = json.loads(a.get("cv") or "{}"); prof = json.loads(a.get("profile") or "{}")
+    known = {normalize_mobile(cv.get("phone", "")), normalize_mobile(prof.get("phone", ""))}
+    return a if normalize_mobile(mobile) and normalize_mobile(mobile) in known else None
+
+def guest_payload(c, a):
+    cv = json.loads(a.get("cv") or "{}")
+    chk = c.execute("SELECT * FROM checkins WHERE application_id=?", (a["id"],)).fetchone()
+    return {"app_id": a["app_id"], "candidate": a["candidate"], "job_title": a["job_title"],
+            "company": a["company"], "department": a["department"], "status": a["status"],
+            "roll": a.get("roll"), "exam_at": a.get("exam_at"), "created": a.get("created"),
+            "pipeline": PIPELINE, "profile_strength": profile_strength({**cv, "email": a["email"]}),
+            "checkin": dict(chk) if chk else None,
+            "notices": rows(c, "SELECT * FROM notices ORDER BY id DESC LIMIT 10")}
+
+def written_status(c, a):
+    out = []
+    for t in rows(c, "SELECT t.*, e.title exam FROM attempts t JOIN exams e ON e.id=t.exam_id"
+                     " WHERE t.user_id=? ORDER BY t.id DESC", (a["user_id"],)):
+        marks, remarks = t.get("written_marks"), t.get("remarks")
+        if marks is None:
+            em = c.execute("SELECT marks, remarks FROM examiner_marks WHERE attempt_id=? ORDER BY id DESC",
+                           (t["id"],)).fetchone()
+            if em: marks, remarks = em["marks"], em["remarks"]
+        out.append({"exam": t["exam"], "status": "Evaluated" if marks is not None else
+                    ("Submitted — awaiting evaluation" if t["status"] == "Submitted" else t["status"]),
+                    "mcq_score": t.get("mcq_score"), "mcq_total": t.get("mcq_total"),
+                    "written_marks": marks, "remarks": remarks, "submitted": t.get("submitted")})
+    return out
 
 def public_user(u):
     return {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"],
@@ -252,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self, method, path, qs, c):
         data = self.body_json() if method in ("POST", "PUT") else {}
-        HR = ["Super Admin", "HR", "Dept Head"]
+        HR = ["Super Admin", "HR Admin", "HR", "Dept Head"]
         # static / health
         if path == "/" and method == "GET":
             return self.send_text((ROOT / "static" / "index.html").read_text())
@@ -274,6 +428,8 @@ class Handler(BaseHTTPRequestHandler):
             r = c.execute("SELECT * FROM users WHERE email=?", (data.get("email", "").lower(),)).fetchone()
             if not r or not verify_password(data.get("password", ""), r["pw"]):
                 return self.send_json({"error": "Invalid email or password"}, 401)
+            if (r["status"] or "Active") != "Active":
+                return self.send_json({"error": "Account awaiting Super Admin activation"}, 403)
             return self._login(c, r["id"])
         if path == "/api/auth/me":
             u = self.require(c)
@@ -335,7 +491,9 @@ class Handler(BaseHTTPRequestHandler):
                       (app_id, job["id"], u["id"], json.dumps(data.get("cv", {})),
                        datetime.now().isoformat(timespec="seconds")))
             audit(c, u["email"], "application.create", app_id); c.commit()
-            return self.send_json({"app_id": app_id, "status": "Applied"})
+            # strength is guidance only — a low score never blocks applying
+            return self.send_json({"app_id": app_id, "status": "Applied",
+                                   "profile_strength": profile_strength(data.get("cv", {}))})
         if path == "/api/my/applications":
             u = self.require(c)
             if not u: return
@@ -417,7 +575,8 @@ class Handler(BaseHTTPRequestHandler):
         if m and method == "POST":
             u = self.require(c, HR)
             if not u: return
-            c.execute("UPDATE attempts SET written_marks=? WHERE id=?", (float(data.get("written_marks", 0)), m.group(1)))
+            c.execute("UPDATE attempts SET written_marks=?, remarks=? WHERE id=?",
+                      (float(data.get("written_marks", 0)), data.get("remarks", ""), m.group(1)))
             audit(c, u["email"], "exam.mark_written", m.group(1)); c.commit()
             return self.send_json({"ok": True})
         # interviews / offers / notices
@@ -527,7 +686,7 @@ class Handler(BaseHTTPRequestHandler):
                       ("Approved" if m.group(2) == "approve" else "Rejected", m.group(1))); c.commit()
             return self.send_json({"ok": True})
         if path == "/api/payroll":
-            u = self.require(c, HR)
+            u = self.require(c, HR + ["Finance"])
             if not u: return
             out = []
             for e in rows(c, "SELECT * FROM employees"):
@@ -539,6 +698,243 @@ class Handler(BaseHTTPRequestHandler):
             e = c.execute("SELECT * FROM employees WHERE id=?", (m.group(1),)).fetchone()
             if not e: return self.send_json({"error": "Not found"}, 404)
             return self.send_text(payslip_html(dict(e), payroll_calc(e["basic"], e["allowances"])))
+        # ----- homepage portals / profile strength -----
+        if path == "/api/portals":
+            return self.send_json({"portals": PORTALS, "company_categories": COMPANY_CATEGORIES,
+                                   "companies": rows(c, "SELECT name,code,category FROM companies"),
+                                   "lifecycle_pillars": LIFECYCLE_PILLARS})
+        if path == "/api/profile-strength" and method == "POST":
+            return self.send_json(profile_strength(data.get("profile", data)))
+        if path == "/api/profile-strength":
+            u = self.require(c)
+            if not u: return
+            prof = {**json.loads(u["profile"] or "{}"), "name": u["name"], "email": u["email"]}
+            app_row = c.execute("SELECT cv FROM applications WHERE user_id=? ORDER BY id DESC", (u["id"],)).fetchone()
+            if app_row: prof = {**prof, **json.loads(app_row["cv"] or "{}")}
+            return self.send_json(profile_strength(prof))
+        # ----- guest dashboard (Application Code + mobile) -----
+        if path == "/api/guest/login" and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            tok = secrets.token_urlsafe(32)
+            c.execute("INSERT INTO guest_sessions(token,application_id,created) VALUES(?,?,?)", (tok, a["id"], time.time()))
+            c.commit()
+            return self.send_json({"token": tok, "dashboard": guest_payload(c, a)})
+        if path == "/api/guest/dashboard":
+            tok = self.headers.get("Authorization", "").replace("Bearer ", "")
+            r = c.execute("SELECT application_id FROM guest_sessions WHERE token=?", (tok,)).fetchone()
+            if not r: return self.send_json({"error": "Guest login required"}, 401)
+            a = dict(c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
+                               " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id WHERE a.id=?",
+                               (r["application_id"],)).fetchone())
+            return self.send_json(guest_payload(c, a))
+        # ----- exam check-in + written status -----
+        if path == "/api/exam/checkin" and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            existing = c.execute("SELECT * FROM checkins WHERE application_id=?", (a["id"],)).fetchone()
+            if existing:  # irreversible: the first timestamp stands
+                return self.send_json({"checked_in": True, "already_checked_in": True,
+                                       "checked_at": existing["checked_at"], "app_id": a["app_id"],
+                                       "warning": "Check-in is final. The exam timer cannot be paused and answers auto-submit at time-up."})
+            now = datetime.now().isoformat(timespec="seconds")
+            c.execute("INSERT INTO checkins(application_id,exam_id,checked_at) VALUES(?,?,?)",
+                      (a["id"], data.get("exam_id"), now))
+            audit(c, a["app_id"], "exam.checkin", now); c.commit()
+            return self.send_json({"checked_in": True, "already_checked_in": False, "checked_at": now,
+                                   "app_id": a["app_id"], "roll": a.get("roll"), "exam_at": a.get("exam_at"),
+                                   "warning": "Check-in is final and cannot be undone. The exam timer cannot be paused; answers auto-submit at time-up."})
+        if path == "/api/guest/written-status" and method == "POST":
+            a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+            if not a: return self.send_json({"error": "Application Code or mobile does not match"}, 401)
+            return self.send_json({"app_id": a["app_id"], "status": a["status"], "results": written_status(c, a)})
+        # ----- viva guest panel -----
+        if path == "/api/admin/panelists" and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            code = data.get("code") or f"PANEL-{secrets.randbelow(900)+100}"
+            try:
+                cur = c.execute("INSERT INTO panelists(code,name,passcode) VALUES(?,?,?)",
+                                (code, data.get("name", "Panelist"), hash_password(data.get("passcode", "Panel@123"))))
+                c.commit()
+            except sqlite3.IntegrityError:
+                return self.send_json({"error": "Panelist code already exists"}, 409)
+            return self.send_json({"id": cur.lastrowid, "code": code})
+        if path == "/api/admin/viva" and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            panel = c.execute("SELECT id FROM panelists WHERE code=? OR id=?",
+                              (data.get("panelist_code", ""), data.get("panelist_id", -1))).fetchone()
+            if not panel: return self.send_json({"error": "Panelist not found"}, 404)
+            cur = c.execute("INSERT INTO viva_sessions(application_id,panelist_id,at,venue) VALUES(?,?,?,?)",
+                            (data["application_id"], panel["id"], data.get("at", ""),
+                             data.get("venue", "True North Digital Office, Dhaka")))
+            audit(c, u["email"], "viva.assign", str(data["application_id"])); c.commit()
+            return self.send_json({"id": cur.lastrowid})
+        if path == "/api/panel/login" and method == "POST":
+            r = c.execute("SELECT * FROM panelists WHERE UPPER(code)=UPPER(?)", ((data.get("code") or "").strip(),)).fetchone()
+            if not r or not verify_password(data.get("passcode", ""), r["passcode"]):
+                return self.send_json({"error": "Invalid panelist ID or passcode"}, 401)
+            tok = secrets.token_urlsafe(32)
+            c.execute("INSERT INTO panel_sessions(token,panelist_id,created) VALUES(?,?,?)", (tok, r["id"], time.time()))
+            c.commit()
+            return self.send_json({"token": tok, "panelist": {"code": r["code"], "name": r["name"]}})
+        if path.startswith("/api/panel/"):
+            tok = self.headers.get("Authorization", "").replace("Bearer ", "")
+            sess = c.execute("SELECT panelist_id FROM panel_sessions WHERE token=?", (tok,)).fetchone()
+            if not sess: return self.send_json({"error": "Panelist login required"}, 401)
+            if path == "/api/panel/sessions":
+                return self.send_json(rows(c, "SELECT v.*, a.app_id, u.name candidate, j.title job_title"
+                                              " FROM viva_sessions v JOIN applications a ON a.id=v.application_id"
+                                              " JOIN users u ON u.id=a.user_id JOIN jobs j ON j.id=a.job_id"
+                                              " WHERE v.panelist_id=? ORDER BY v.at", (sess["panelist_id"],)))
+            m = re.match(r"^/api/panel/sessions/(\d+)/score$", path)
+            if m and method == "POST":
+                score = float(data.get("score", -1))
+                if not 0 <= score <= 100: return self.send_json({"error": "Score must be 0-100"}, 400)
+                v = c.execute("SELECT * FROM viva_sessions WHERE id=? AND panelist_id=?",
+                              (m.group(1), sess["panelist_id"])).fetchone()
+                if not v: return self.send_json({"error": "Session not assigned to you"}, 404)
+                if v["status"] == "Scored": return self.send_json({"error": "Score already submitted"}, 409)
+                c.execute("UPDATE viva_sessions SET score=?, remarks=?, status='Scored', submitted_at=? WHERE id=?",
+                          (score, data.get("remarks", ""), datetime.now().isoformat(timespec="seconds"), v["id"]))
+                c.commit()
+                return self.send_json({"ok": True, "score": score})
+        # ----- external examiner (blind marking) -----
+        if path == "/api/admin/examiners" and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            code = data.get("code") or f"EXAMINER-{secrets.randbelow(900)+100}"
+            try:
+                cur = c.execute("INSERT INTO examiners(code,name,passcode) VALUES(?,?,?)",
+                                (code, data.get("name", "Examiner"), hash_password(data.get("passcode", "Examiner@123"))))
+                c.commit()
+            except sqlite3.IntegrityError:
+                return self.send_json({"error": "Examiner code already exists"}, 409)
+            return self.send_json({"id": cur.lastrowid, "code": code})
+        if path == "/api/examiner/login" and method == "POST":
+            r = c.execute("SELECT * FROM examiners WHERE UPPER(code)=UPPER(?)", ((data.get("code") or "").strip(),)).fetchone()
+            if not r or not verify_password(data.get("passcode", ""), r["passcode"]):
+                return self.send_json({"error": "Invalid examiner ID or passcode"}, 401)
+            tok = secrets.token_urlsafe(32)
+            c.execute("INSERT INTO examiner_sessions(token,examiner_id,created) VALUES(?,?,?)", (tok, r["id"], time.time()))
+            c.commit()
+            return self.send_json({"token": tok, "examiner": {"code": r["code"], "name": r["name"]}})
+        if path.startswith("/api/examiner/"):
+            tok = self.headers.get("Authorization", "").replace("Bearer ", "")
+            sess = c.execute("SELECT examiner_id FROM examiner_sessions WHERE token=?", (tok,)).fetchone()
+            if not sess: return self.send_json({"error": "Examiner login required"}, 401)
+            if path == "/api/examiner/queue":
+                queue = []
+                for t in rows(c, "SELECT t.id, t.answers, e.title exam, e.questions FROM attempts t"
+                                 " JOIN exams e ON e.id=t.exam_id WHERE t.status='Submitted'"
+                                 " AND t.id NOT IN (SELECT attempt_id FROM examiner_marks WHERE examiner_id=?)"
+                                 " ORDER BY t.id", (sess["examiner_id"],)):
+                    qs_, ans = json.loads(t["questions"]), json.loads(t["answers"] or "{}")
+                    written = [{"question": q["q"], "answer": ans.get(str(i), ""), "marks": q.get("marks", 0)}
+                               for i, q in enumerate(qs_) if q.get("type") == "written"]
+                    if written:  # blind: no candidate name/email/application code leaves this endpoint
+                        queue.append({"attempt_id": t["id"], "exam": t["exam"], "written": written,
+                                      "written_total": sum(w["marks"] for w in written)})
+                return self.send_json(queue)
+            m = re.match(r"^/api/examiner/attempts/(\d+)/mark$", path)
+            if m and method == "POST":
+                t = c.execute("SELECT t.*, e.questions FROM attempts t JOIN exams e ON e.id=t.exam_id WHERE t.id=?",
+                              (m.group(1),)).fetchone()
+                if not t: return self.send_json({"error": "Attempt not found"}, 404)
+                total = sum(float(q.get("marks", 0)) for q in json.loads(t["questions"]) if q.get("type") == "written")
+                marks = float(data.get("marks", -1))
+                if not 0 <= marks <= total:
+                    return self.send_json({"error": f"Marks must be 0-{total:g}"}, 400)
+                try:
+                    c.execute("INSERT INTO examiner_marks(attempt_id,examiner_id,marks,remarks,created) VALUES(?,?,?,?,?)",
+                              (t["id"], sess["examiner_id"], marks, data.get("remarks", ""),
+                               datetime.now().isoformat(timespec="seconds")))
+                    c.commit()
+                except sqlite3.IntegrityError:
+                    return self.send_json({"error": "Already marked by you"}, 409)
+                return self.send_json({"ok": True, "marks": marks, "written_total": total})
+        # ----- joining & onboarding -----
+        if path == "/api/admin/onboarding/invite" and method == "POST":
+            u = self.require(c, HR)
+            if not u: return
+            tok = secrets.token_urlsafe(24)
+            c.execute("INSERT INTO onboardings(application_id,token) VALUES(?,?)"
+                      " ON CONFLICT(application_id) DO UPDATE SET token=excluded.token",
+                      (data["application_id"], tok))
+            audit(c, u["email"], "onboarding.invite", str(data["application_id"])); c.commit()
+            return self.send_json({"token": tok, "note": "Share this onboarding token with the appointee only."})
+        if path in ("/api/joining/access", "/api/joining/submit") and method == "POST":
+            a, ob = None, None
+            if data.get("token"):
+                ob = c.execute("SELECT * FROM onboardings WHERE token=?", (data["token"],)).fetchone()
+                if ob:
+                    a = dict(c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
+                                       " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id WHERE a.id=?",
+                                       (ob["application_id"],)).fetchone())
+            else:
+                a = find_application_by_code_mobile(c, data.get("code") or data.get("app_id"), data.get("mobile"))
+                if a:
+                    ob = c.execute("SELECT * FROM onboardings WHERE application_id=?", (a["id"],)).fetchone()
+                    if not ob:
+                        c.execute("INSERT INTO onboardings(application_id,token) VALUES(?,?)",
+                                  (a["id"], secrets.token_urlsafe(24))); c.commit()
+                        ob = c.execute("SELECT * FROM onboardings WHERE application_id=?", (a["id"],)).fetchone()
+            if not a: return self.send_json({"error": "Application Code/mobile or onboarding token does not match"}, 401)
+            offer = c.execute("SELECT * FROM offers WHERE application_id=? ORDER BY id DESC", (a["id"],)).fetchone()
+            letter = appointment_letter(a["candidate"], a["job_title"], a["company"],
+                                        float(offer["salary"]) if offer else 0,
+                                        offer["joining"] if offer else "")
+            if path == "/api/joining/access":
+                return self.send_json({"app_id": a["app_id"], "candidate": a["candidate"],
+                                       "job_title": a["job_title"], "company": a["company"],
+                                       "status": a["status"], "appointment_letter": letter,
+                                       "onboarding_status": ob["status"],
+                                       "form": json.loads(ob["form"] or "{}"),
+                                       "checklist": ["nid", "photo", "education_certificate"]})
+            form = data.get("form", {})
+            complete, missing = onboarding_complete(form)
+            status = "Submitted" if complete else "In Progress"
+            c.execute("UPDATE onboardings SET form=?, status=?, submitted_at=? WHERE id=?",
+                      (json.dumps(form), status,
+                       datetime.now().isoformat(timespec="seconds") if complete else ob["submitted_at"], ob["id"]))
+            audit(c, a["app_id"], "onboarding.submit", status); c.commit()
+            return self.send_json({"ok": True, "onboarding_status": status, "missing": missing})
+        # ----- staff self-registration + activation -----
+        if path == "/api/auth/staff-register" and method == "POST":
+            role = data.get("role", "Employee")
+            if role not in STAFF_ROLES: return self.send_json({"error": "Bad staff role"}, 400)
+            if not valid_email(data.get("email", "")) or len(data.get("password", "")) < 8 or not data.get("name"):
+                return self.send_json({"error": "Name, valid email and 8+ char password required"}, 400)
+            try:
+                c.execute("INSERT INTO users(name,email,pw,role,profile,status,requested_role,department)"
+                          " VALUES(?,?,?,?,?,'Pending Activation',?,?)",
+                          (data["name"], data["email"].lower(), hash_password(data["password"]), role,
+                           json.dumps(data.get("profile", {})), role, data.get("department", "")))
+                c.commit()
+            except sqlite3.IntegrityError:
+                return self.send_json({"error": "Email already registered"}, 409)
+            return self.send_json({"ok": True, "status": "Pending Activation",
+                                   "note": "A Super Admin must activate your staff account before first login."})
+        if path == "/api/admin/staff-pending":
+            u = self.require(c, ["Super Admin"])
+            if not u: return
+            return self.send_json(rows(c, "SELECT id,name,email,requested_role,department,status FROM users"
+                                          " WHERE status='Pending Activation' ORDER BY id"))
+        m = re.match(r"^/api/admin/staff/(\d+)/(approve|reject)$", path)
+        if m and method == "POST":
+            u = self.require(c, ["Super Admin"])
+            if not u: return
+            target = c.execute("SELECT * FROM users WHERE id=?", (m.group(1),)).fetchone()
+            if not target: return self.send_json({"error": "User not found"}, 404)
+            if m.group(2) == "approve":
+                role = data.get("role") or target["requested_role"] or "Employee"
+                if role not in STAFF_ROLES: return self.send_json({"error": "Bad staff role"}, 400)
+                c.execute("UPDATE users SET status='Active', role=? WHERE id=?", (role, target["id"]))
+            else:
+                c.execute("UPDATE users SET status='Rejected' WHERE id=?", (target["id"],))
+            audit(c, u["email"], "staff." + m.group(2), target["email"]); c.commit()
+            return self.send_json({"ok": True, "status": "Active" if m.group(2) == "approve" else "Rejected"})
         return self.send_json({"error": "Not found: " + path}, 404)
 
     def _login(self, c, user_id):
