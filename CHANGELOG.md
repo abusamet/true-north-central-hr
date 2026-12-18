@@ -1,4 +1,11 @@
 # Changelog
+## v0.5.0 — 2026-12-18
+- Clean minimalistic UI redesign (navy/gold, white space, subtle borders/shadows, one accent).
+- Mobile + PC optimized: responsive breakpoints, hamburger menu + bottom navigation on mobile,
+  sticky blurred header, 44px+ touch targets, 16px form text (no iOS zoom), full-width mobile forms,
+  tables scroll horizontally in wrappers, staff sidebar becomes a 2-column module grid on mobile.
+- Skeleton loading states, skip-to-content link, aria-current nav, print stylesheet.
+- Dark mode and EN/BN preserved; no features removed. 215 tests.
 ## v0.4.0 — 2026-12-18
 - Staff Workspace (role sidebar + permission matrix), employee mgmt, Auto Attendance (QR/geofence/
   shifts/auto-absent/auto-checkout/biometric CSV/corrections), leave balances, payroll runs.
