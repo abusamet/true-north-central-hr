@@ -21,7 +21,7 @@ export async function vLogin(el, r) {
      ${form('auth.in', [{ name: 'identifier', label: t('Email, username or user ID'), required: true, auto: 'username' }, pw('password', t('Password'))], t('Sign in'))}<p class="mut">${t('New staff: your first password is your registered mobile number. You will set your own at once.')}</p>`
     : tab === 'register' ? form('auth.reg', [{ name: 'name', label: t('Full name'), required: true, auto: 'name' }, { name: 'email', type: 'email', label: t('Email address'), required: true, auto: 'email' }, { name: 'phone', type: 'tel', label: t('Mobile number'), required: true, pattern: PHONE, placeholder: '01XXXXXXXXX', auto: 'tel' }, pw('password', t('Password'))], t('Create account'))
     : form('auth.staff', [{ name: 'name', label: t('Full name'), required: true, auto: 'name' }, { name: 'email', type: 'email', label: t('Work email'), required: true, auto: 'email' }, { name: 'role', type: 'select', label: t('Role'), options: ['Employee', 'Dept Head', 'Finance', 'HR Admin', 'Super Admin'] }, { name: 'department', label: t('Department') }, pw('password', t('Password'))], t('Send request'))}</div></div>
-   <div class="card"><h3>${t('No account needed')}</h3><div class="row">${link(t('Guest dashboard'), 'guest')}${link(t('Online exam'), 'examportal')}${link(t('Joining'), 'joining')}</div></div></div>`);
+   <div class="card"><h2 class="h3">${t('No account needed')}</h2><div class="row">${link(t('Guest dashboard'), 'guest')}${link(t('Online exam'), 'examportal')}${link(t('Joining'), 'joining')}</div></div></div>`);
 }
 on({
   'auth.tab': (b) => go('login' + (b.dataset.v === 'in' ? '' : '/' + b.dataset.v)),

@@ -86,7 +86,17 @@ def exam_window_payload(c, e):
 def admit_cards_for(c, a):
     done = c.execute("SELECT COUNT(*) FROM attempts WHERE application_id=? AND status='Submitted'",
                      (a["id"],)).fetchone()[0] > 0
-    return sequential_admit_cards(a["status"], a.get("roll"), a.get("exam_at"), mcq_done=done)
+    # the exam set for this post gives the venue, length and marks; without one, the date HR gave is shown
+    ex = one(c, "SELECT * FROM exams WHERE job_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1", (a["job_id"],)) if a.get("job_id") else None
+    more = {"venue": ex["venue"]} if ex and ex.get("venue") else {}
+    cards = sequential_admit_cards(a["status"], a.get("roll"), (ex or {}).get("starts_at") or a.get("exam_at"), mcq_done=done, **more)
+    marks = sum(float(q.get("marks") or 0) for q in json.loads(ex["questions"] or "[]")) if ex else 0
+    return [{**k, "duration_min": ex["duration_min"] if ex else None, "total_marks": marks or None} for k in cards]
+
+def demo_active(c) -> bool:
+    """True while the fictional demo accounts can still sign in. Pages and prints then carry a demo label."""
+    return c.execute("SELECT 1 FROM users WHERE email IN ('candidate@example.com','employee@truenorthdigital.tech') AND deleted_at IS NULL"
+                     " AND COALESCE(status,'Active')='Active' LIMIT 1").fetchone() is not None
 
 def find_application_by_roll_mobile(c, roll, mobile):
     r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"

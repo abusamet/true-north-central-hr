@@ -1,5 +1,6 @@
 """A4 print system: letterhead documents, admit cards, letters and payslips."""
 from __future__ import annotations
+import json
 from datetime import date, datetime
 
 from .core import esc
@@ -32,45 +33,45 @@ footer{{margin-top:40px;border-top:1px solid #ccc;padding-top:8px;font-family:Ar
 <div class="meta"><span>Reference: <b>{ref}</b></span><span>Date: {date.today().strftime('%d %B %Y')}</span></div>
 {body_html}
 <div class="signs"><div>Prepared by</div><div>Approved by</div><div>Authorized Signature</div></div>
-<footer><span>Confidential — for official use only. Generated {ts}.</span><span>Page <span class="pageno">1</span></span></footer>
+<footer><span><!-- demo-label -->Confidential — for official use only. Generated {ts}.</span><span>Page <span class="pageno">1</span></span></footer>
 <script src="/static/js/print.js"></script></body></html>"""
-def admit_card_print(name, roll, app_id, post, company, schedule, venue, duration, marks):
+def admit_card_print(name, roll, app_id, post, company, schedule, venue, duration, marks, photo="", title="Examination Admit Card", ref=""):
+    """A4 admit card. ``photo`` is the picture the candidate sent with this application (a data: image)."""
     name, roll, app_id, post, company_h = esc(name), esc(roll), esc(app_id), esc(post), esc(company)
     schedule, venue, duration, marks = esc(schedule), esc(venue), esc(duration), esc(marks)
+    has_photo = str(photo or "").startswith("data:image/")
+    face = f'<img src="{esc(photo)}" alt="Candidate Photo" style="width:100%;height:100%;object-fit:cover">' if has_photo else "Candidate Photo"
     body = f"""<div style="display:flex;gap:20px;justify-content:space-between">
 <div style="flex:1"><table>
 <tr><th>Candidate Name</th><td>{name}</td></tr><tr><th>Exam Roll ID</th><td>{roll}</td></tr>
 <tr><th>Application Code</th><td>{app_id}</td></tr><tr><th>Post</th><td>{post}</td></tr>
 <tr><th>Company</th><td>{company_h}</td></tr></table></div>
-<div><div class="photo">Candidate Photo</div><div class="qr" data-qr="{roll} | {app_id}">QR / Barcode</div></div></div>
+<div style="display:grid;gap:10px;justify-items:center"><div class="photo">{face}</div><div class="qr" data-qr="{roll} | {app_id}">QR / Barcode</div></div></div>
 <table><tr><th>Exam Schedule</th><th>Venue</th><th>Duration</th><th>Full Marks</th></tr>
 <tr><td>{schedule}</td><td>{venue}</td><td>{duration}</td><td>{marks}</td></tr></table>
 <h3 style="font-family:Arial">Instructions</h3><ol style="font-family:Arial;font-size:13px">
 <li>Bring this admit card and a photo ID to the exam.</li>
 <li>Check in with your Exam Hall PIN before the scheduled start; the timer cannot be paused.</li>
 <li>One attempt only. Leaving the exam screen may auto-submit your answers.</li>
-<li>Mobile phones and smart devices are not permitted during the exam.</li></ol>"""
-    return print_doc("Examination Admit Card", f"ADM-{roll}", body, company)
+<li>Mobile phones and smart devices are not permitted during an exam at a hall.</li></ol>"""
+    return print_doc(title, ref or f"ADM-{roll}", body, company)
 
 def admit_card_html(a, card):
-    a = {k: esc(v) for k, v in a.items() if k in ("candidate", "app_id", "roll", "job_title", "company", "exam_at")}
-    card = {k: esc(v) for k, v in card.items()}
-    return f"""<!doctype html><html><head><title>{card['stage']} Admit Card — {card['card_id']}</title>
-<style>body{{font-family:system-ui;margin:40px;color:#0a1f44}}.card{{border:2px dashed #c9a227;border-radius:14px;padding:24px;max-width:560px}}
-h1{{font-size:20px}}@media print{{button{{display:none}}}}</style></head><body><div class="card">
-<h1>True North Central HR — {card['stage']} Admit Card</h1>
-<p>Card ID: <b>{card['card_id']}</b><br>Candidate: <b>{a['candidate']}</b><br>
-Application: {a['app_id']} · Roll: {a.get('roll') or '—'}<br>Post: {a['job_title']} · {a['company']}<br>
-Exam: {a.get('exam_at') or 'To be announced'}<br>Venue: {card['venue']}</p>
-<p>Instructions: check in with your Exam Hall PIN before the start, one attempt only,
-strict screen-lock proctoring applies, submit before the shared timer ends.</p>
-<p>Sandbox demo admit card — fictional data.</p></div><button type="button" data-print>Print / Save PDF</button><script src="/static/js/print.js"></script></body></html>"""
+    """The admit card of one stage, with the schedule of the exam that belongs to the post."""
+    cv = a.get("cv_snapshot") or a.get("cv") or "{}"
+    photo = (json.loads(cv) if isinstance(cv, str) else cv).get("photo", "")
+    when = str(card.get("exam_at") or "")
+    try: when = datetime.fromisoformat(when).strftime("%d %b %Y, %I:%M %p")
+    except ValueError: when = when or "To be announced"
+    return admit_card_print(a.get("candidate"), a.get("roll") or "—", a.get("app_id"), a.get("job_title"), a.get("company"), when, card["venue"],
+                            f"{card['duration_min']} min" if card.get("duration_min") else "—", f"{card['total_marks']:g}" if card.get("total_marks") else "—",
+                            photo, f"{card['stage']} Admit Card", card["card_id"])
 
 def offer_letter(name, job, salary, joining):
     return (f"TRUE NORTH DIGITAL\nOffer of Employment\n\nDear {name},\n\n"
             f"We are pleased to offer you the position of {job} at True North Digital.\n"
             f"Monthly salary: BDT {salary:,.0f}\nJoining date: {joining or 'To be confirmed'}\n\n"
-            "This is a sandbox-generated demo letter. Please confirm acceptance with HR.\n\n"
+            "Please confirm acceptance with HR.\n\n"
             "Warm regards,\nHuman Resources\nTrue North Digital")
 
 def money(x) -> str:

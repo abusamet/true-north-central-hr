@@ -561,6 +561,16 @@ class WorkspaceTests(Live):
         self.assertEqual(add(oid)[0], 409); self.assertFalse(self.call("/api/staff/onboarding", token=hr)[1][0]["can_create_employee"])
         self.sql("DELETE FROM employees WHERE id=?", d["id"]); self.sql("DELETE FROM onboardings WHERE id=?", oid); self.sql("UPDATE applications SET status=? WHERE id=1", before)
 
+    def test_admit_card_is_the_a4_card_with_the_exam_details(self):
+        s, h = self.call("/api/guest/admit-card-print", "POST", {"code": "TN-2026-0001", "mobile": "01700000000", "stage": "MCQ"}); self.assertEqual(s, 200)
+        for x in ("data-qr=", "Exam Roll ID", "60 min", "letterhead", "Demo workspace. Sample data"): self.assertIn(x, h)
+        self.assertTrue(self.call("/api/health")[1]["sandbox"])
+        self.sql("UPDATE users SET status='Inactive' WHERE email IN ('candidate@example.com','employee@truenorthdigital.tech')")
+        try:
+            self.assertFalse(self.call("/api/health")[1]["sandbox"])
+            self.assertNotIn("Demo workspace", self.call("/api/guest/admit-card-print", "POST", {"code": "TN-2026-0001", "mobile": "01700000000", "stage": "MCQ"})[1])
+        finally: self.sql("UPDATE users SET status='Active' WHERE email IN ('candidate@example.com','employee@truenorthdigital.tech')")
+
     def test_employee_opens_only_their_own_id_card(self):
         me = self.sql("SELECT id FROM employees WHERE lower(email)='employee@truenorthdigital.tech' OR user_id=(SELECT id FROM users WHERE email='employee@truenorthdigital.tech')")[0]["id"]
         other = self.sql("SELECT id FROM employees WHERE id<>? LIMIT 1", me)[0]["id"]; tok = self.tok("employee")

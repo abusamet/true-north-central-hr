@@ -25,7 +25,7 @@ body{margin:0;font:400 15px/1.55 Manrope,"Hind Siliguri",system-ui,-apple-system
 html[lang=bn] body{line-height:1.7}
 h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.015em;text-wrap:balance;font-weight:750}
 html[lang=bn] :is(h1,h2,h3,h4){letter-spacing:0;line-height:1.4}
-h2{font-size:clamp(20px,2.4vw,26px)}h3{font-size:17px}h4{font-size:14px}
+h2{font-size:clamp(20px,2.4vw,26px)}h3,h2.h3{font-size:17px}h4,h3.h4{font-size:14px}
 p{margin:0 0 10px;max-width:72ch}a{color:var(--link)}
 ul,ol{margin:0;padding-left:20px}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -108,7 +108,7 @@ table{width:100%;border-collapse:collapse}
 caption{text-align:left;padding:12px 14px;font-weight:650}
 th,td{padding:var(--cell);border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:14px}
 th{background:var(--soft);font-size:13px;white-space:nowrap}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:color-mix(in srgb,var(--soft) 50%,transparent)}
 td .row{gap:6px}td>.pill{justify-self:start}
@@ -166,6 +166,7 @@ body>header{position:sticky;top:0;z-index:60;height:var(--head);display:flex;ali
 #menu nav h4{color:var(--mut);padding:16px 12px 4px;font-size:13px}
 #bottomnav{display:none}
 .wrap{max-width:var(--max);margin:0 auto;padding:26px clamp(14px,3vw,28px) 80px;min-height:62vh}
+#app:has(>.skel){min-height:100vh} /* keeps the footer out of sight until the page is ready, so nothing jumps */
 body>footer{background:var(--navy-deep);color:#b9cbe8;padding:34px clamp(14px,3vw,28px) 40px;font-size:14px}
 .foot-in{max-width:var(--max);margin:0 auto;display:flex;gap:28px;flex-wrap:wrap;justify-content:space-between}
 .foot-in nav{display:flex;flex-wrap:wrap;gap:0 18px;max-width:560px}

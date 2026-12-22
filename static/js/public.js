@@ -46,7 +46,7 @@ function jobDetail(j) {
   const a = mineByJob[j.id], duties = lines(j.description), reqs = lines(j.requirements);
   return h`<article class="card job-detail"><span class="mut">${j.company}</span><h2 style="margin:4px 0">${j.title}</h2>
    <dl>${[[t('Pay per month'), salary(j)], [t('Department'), t(j.department)], [t('Location'), t(j.location)], [t('Type'), t(j.type)], [t('Vacancies'), num(j.vacancy)], [t('Apply by'), j.deadline ? day(j.deadline) : t('Open')]].map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
-   ${duties.length > 0 && h`<h4>${t('Role summary and duties')}</h4>${duties.length > 1 ? h`<ul>${duties.map((x) => h`<li>${x}</li>`)}</ul>` : h`<p>${duties[0]}</p>`}`}${reqs.length > 0 && h`<h4 style="margin-top:14px">${t('Requirements')}</h4><ul>${reqs.map((x) => h`<li>${x}</li>`)}</ul>`}
+   ${duties.length > 0 && h`<h3 class="h4">${t('Role summary and duties')}</h3>${duties.length > 1 ? h`<ul>${duties.map((x) => h`<li>${x}</li>`)}</ul>` : h`<p>${duties[0]}</p>`}`}${reqs.length > 0 && h`<h3 class="h4" style="margin-top:14px">${t('Requirements')}</h3><ul>${reqs.map((x) => h`<li>${x}</li>`)}</ul>`}
    <div style="margin-top:18px">${a ? h`<div class="locked"><b>${t('You applied for this post')}</b><p>${a.app_id} · ${t(a.status)}. ${t('The CV sent with it is locked, to keep the selection fair.')}</p></div><div class="row" style="margin-top:12px">${link(t('See my status'), 'mine')}</div>`
     : h`<div class="row"><a class="btn gold" href="#/jobs/${j.id}/apply">${t('Apply now')}</a>${btn(t('Copy link'), 'jobs.share', { id: j.id })}</div>`}</div></article>`;
 }

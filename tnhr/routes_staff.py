@@ -524,7 +524,8 @@ class StaffRoutes(Insights):
             prev_data=json.loads(prev_pack["data"]) if prev_pack else self.month_pack_data(c,prev)
             deltas={k:round(data[k]-prev_data[k],2) for k in ("headcount","attendance_percent","late_total","leave_taken_days","payroll_total","hires") if isinstance(data.get(k),(int,float))}
             if qs.get("format")=="print":
-                trs="".join(f"<tr><td>{k.replace('_',' ').title()}</td><td>{v}</td><td>{deltas.get(k,'')}</td></tr>" for k,v in data.items() if not isinstance(v,(dict,list)))
+                show=lambda k,v: v if v == "" or not isinstance(v,(int,float)) else f"BDT {v:,.2f}" if k.startswith(("payroll","loans","expenses")) else f"{v:g}{'%' if k.endswith('percent') else ''}"
+                trs="".join(f"<tr><td>{k.replace('_',' ').title()}</td><td class='num'>{show(k,v)}</td><td class='num'>{show(k,deltas.get(k,''))}</td></tr>" for k,v in data.items() if not isinstance(v,(dict,list)))
                 funnel="".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k,v in data["recruitment_funnel"].items())
                 self.send_text(print_doc(f"Month-End Report Pack — {month}",f"TN-MONTH-{month}",
                     f"<h3 style='font-family:Arial'>Executive Summary</h3><table><tr><th>Metric</th><th>Value</th><th>Δ vs prev</th></tr>{trs}</table>"

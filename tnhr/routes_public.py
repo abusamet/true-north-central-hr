@@ -19,7 +19,13 @@ GOOGLE_TICKETS: dict[str, tuple[int, float]] = {}
 
 
 class PublicRoutes:
+    def send_text(self, text, *args, **kw):
+        if "<!-- demo-label -->" in text and self.conn is not None and demo_active(self.conn):
+            text = text.replace("<!-- demo-label -->", "<b>Demo workspace. Sample data, not an official document.</b> ")
+        return super().send_text(text, *args, **kw)
+
     def dispatch(self, method, path, qs, c):
+        self.conn = c
         if path.startswith("/iclock/"):  # attendance devices speak plain text, not JSON
             return self.device_push(method, path, qs, c)
         limit = MAX_BACKUP_BODY if path == "/api/staff/backup" else MAX_BODY
@@ -27,7 +33,7 @@ class PublicRoutes:
         HR = list(HR_ROLES)
         RECRUIT = HR + ["Dept Head"]  # department heads recruit for their own department only
         if path == "/api/health":
-            return self.send_json({"status": "ok", "app": "True North Central HR", "version": __version__, "sandbox": True})
+            return self.send_json({"status": "ok", "app": "True North Central HR", "version": __version__, "sandbox": demo_active(c)})
         if path.startswith("/api/v1/"):
             return self.api_v1(method, path, qs, c)
         # auth

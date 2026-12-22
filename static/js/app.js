@@ -47,7 +47,7 @@ async function render({ quiet } = {}) {
 }
 setRefresh(() => render({ quiet: true }));
 addEventListener('hashchange', () => { $('#menu')?.close(); if (location.hash !== '#app' && ready) render(); });
-let ready = false; // true once we know who is signed in, so an early link never shows the wrong page
+let demo = false, ready = false; // true once we know who is signed in, so an early link never shows the wrong page
 
 // ---------- header, bottom bar, footer ----------
 const cur = (v) => (S.route.view === v ? 'aria-current=page' : '');
@@ -61,7 +61,7 @@ function chrome() {
   const bar = isStaff() ? [['staff/home', 'home', 'Home'], ['staff/leave', 'leaf', 'Leave'], isPay() || S.me.role === 'Dept Head' ? ['staff/approvals', 'check', 'Approvals'] : ['staff/self', 'cash', 'Payslips'], ['staff/calendar', 'cal', 'Calendar']]
     : [['home', 'home', 'Home'], ['jobs', 'case', 'Jobs'], ['examportal', 'pen', 'Exam'], S.me ? ['mine', 'doc', 'Applications'] : ['guest', 'user', 'My status']];
   paint($('#bottomnav'), h`${bar.map(([v, i, l]) => h`<a href="#/${v}" ${v === S.route.view || v === `${S.route.view}/${S.route.sub || 'home'}` ? 'aria-current=page' : ''}>${icon(i)}<span>${t(l)}</span></a>`)}<a href="#/home" data-act="menu">${icon('menu')}<span>${t('More')}</span></a>`);
-  paint($('#footer'), h`<div class="foot-in"><div><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div><p>© 2026 True North Digital<br>${t('Demo workspace with sample data')}</p></div>
+  paint($('#footer'), h`<div class="foot-in"><div><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div><p>© 2026 True North Digital${demo && h`<br>${t('Demo workspace with sample data')}`}</p></div>
    <nav aria-label="${t('Footer')}">${[['login', 'Staff sign in'], ['jobs', 'Careers'], ['examportal', 'Online exam'], ['viva', 'Viva panel'], ['examiner', 'External examiner'], ['joining', 'Joining and onboarding']].map(([v, l]) => h`<a href="#/${v}">${t(l)}</a>`)}<a href="/faq">${t('Questions')}</a><a href="/privacy">${t('Privacy')}</a><a href="/terms">${t('Terms')}</a><a href="/status">${t('System status')}</a></nav></div>`);
   $('.skip').textContent = t('Skip to content'); $('#burger').setAttribute('aria-label', t('Open menu'));
 }
@@ -129,6 +129,7 @@ addEventListener('online', net); addEventListener('offline', net);
 (async () => {
   await loadLang(); net();
   if (S.token) { try { S.me = await api('/api/auth/me'); } catch (e) { if (e.status === 401 || e.status === 403) signOutLocal(); } }
+  api('/api/health').then((r) => { demo = r.sandbox; chrome(); }, () => {});
   ready = true; await render(); pollBell();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

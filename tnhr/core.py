@@ -325,7 +325,7 @@ def appointment_letter(name, job, company, salary, joining):
             f"Monthly salary: BDT {salary:,.0f}\nJoining date: {joining or 'To be confirmed'}\n\n"
             "Please complete your digital self-onboarding (bank details, emergency contact and "
             "document checklist) before your joining date and bring originals for verification.\n\n"
-            "This is a sandbox-generated demo letter.\n\nWarm regards,\nCentral HR\nTrue North Digital")
+            "Warm regards,\nCentral HR\nTrue North Digital")
 
 def onboarding_complete(form: dict) -> tuple[bool, list]:
     missing = []
