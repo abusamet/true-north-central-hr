@@ -107,3 +107,16 @@ were open in v0.6.0 now need sign-in. `/api/employees/{id}/history` is no longer
 **API keys.** Send `X-API-Key`. Each read is written to the audit log.
 **Webhooks.** `X-TNHR-Signature` is an HMAC-SHA256 of the body using the webhook's secret.
 **Errors.** `{"error": "message"}` with a 4xx status. Too many failed sign-ins return 429.
+
+## Added in v0.8.0
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | /api/staff/growth/people | staff | names for the pickers |
+| GET/POST/DELETE | /api/staff/growth/goals, /kudos, /policies, /tasks, /skills, /jobs | staff, by role | goals, thanks, policies, checklists, skills, internal jobs |
+| GET/POST | /api/staff/growth/feedback, /pulse | staff | results appear after 3 and 5 answers |
+| GET/POST | /api/staff/growth/rotations | HR | shift rotations and who follows them |
+| POST | /api/staff/growth/offline-punch | staff | send a clock-in kept on the phone; HR approves it |
+| POST | /mcp | API key | Model Context Protocol, read-only, limited to the key's scopes |
+| GET | /brand | Super Admin | opens the live style guide |
+
+**Interview booking** returns 409 with `clashes` when the time is taken. Send `"allow_clash": true` to book anyway.

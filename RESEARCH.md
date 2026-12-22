@@ -209,7 +209,7 @@ The Bangladesh Labour (Amendment) Act 2026 is **Act No. 43 of 2026, gazetted 10 
 | Python standard library + SQLite (WAL, indexes) | PSF / public domain | **Keep.** Core still runs with `python3 app.py` |
 | Vanilla JS ES modules, CSS layers, container queries | – | **Adopt.** No build step |
 | View Transitions, scroll-driven animation | Web standards | **Adopt** as progressive enhancement |
-| 3D: CSS transforms plus a small hand-written WebGL layer | – | **Adopt.** Three.js (MIT, npm 0.188.0 [V]) is a large download for a few hundred particles |
+| 3D: CSS transforms plus a small hand-written WebGL layer | – | **CSS only since v0.8.0;** WebGL retired by the brand prompt. Three.js (MIT, npm 0.188.0 [V]) is a large download for a few hundred particles |
 | Server-sent events | Web standard | **Next.** Polling is enough today |
 | TypeScript | Apache-2.0 | **Not now.** It would add a build step. JSDoc types where useful |
 | WebAssembly | – | **Reject for now.** Match scoring takes microseconds; no measured need |
@@ -270,6 +270,11 @@ Effort: S under a day, M a few days, L a week or more (for a human team).
 **Status, 2026-12-22 (v0.7.0): N1–N11 are built.** Still open: N4 needs a real device, N6 needs your bank's
 template, and N3's optional rules need confirmation. Lighthouse on the phone profile, local server: performance 99–100,
 accessibility 100, best practices 100, LCP 1.5–2.0 s, CLS 0.005. A real mid-range phone was not available.
+
+**Status, 2026-12-22 (v0.8.0): built from Next** – goals, 360°, pulse, recognition, skills, internal jobs, rotation,
+offline punch, interview clash check, confirmed policies, checklists and the MCP server. **Not built:** push notifications
+(need HTTPS and server keys) and server-sent events (polling is enough today). Brand research is in `docs/brand/RESEARCH.md`;
+it replaces the earlier font choice and the WebGL decision in this file.
 
 ### Next
 | Item | Value | Effort | Risk | Depends on | Acceptance test |

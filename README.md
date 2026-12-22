@@ -5,7 +5,7 @@
 <p align="center">
 <img src="https://img.shields.io/badge/license-MIT-c9a227" alt="MIT">
 <img src="https://img.shields.io/badge/python-3.11%2B-0a1f44" alt="Python">
-<img src="https://img.shields.io/badge/version-v0.7.0-c9a227" alt="Version">
+<img src="https://img.shields.io/badge/version-v0.8.0-c9a227" alt="Version">
 <img src="https://img.shields.io/badge/PRs-welcome-137a4b" alt="PRs welcome">
 </p>
 
@@ -195,6 +195,11 @@ python3 -m unittest discover -s tests -v
 ## Agentic prompts
 Ready-to-use HR assistant prompts and the recruitment automation workflow live in [`prompts/`](prompts/).
 
+## Brand and design system
+Colours, type and motion come from one generated file, `static/css/tokens.css`. Super Admins can see every part live at
+`/brand`. Rules: [`docs/brand/DESIGN-SYSTEM.md`](docs/brand/DESIGN-SYSTEM.md). Names and voice: [`docs/brand/BRAND.md`](docs/brand/BRAND.md).
+In Bangla, the menu offers Bangla or English digits.
+
 ## Limitations (honest)
 - Sandbox/demo grade: demo credentials and fictional seed data; harden auth, add HTTPS, email/SMS and backups before production.
 - Screen-lock proctoring is browser-level (visibility/blur/fullscreen + 5-second warning + auto-submit) — strong for online screening, not a substitute for supervised exams or dedicated proctoring software.
@@ -203,7 +208,9 @@ Ready-to-use HR assistant prompts and the recruitment automation workflow live i
 - Payroll shows how each line was calculated, but it is not a certified statutory payroll. See "Before real use".
 - The Admin AI Assistant is a fixed set of offline rules, not a language model. It never acts without confirmation.
 - Device push follows the ZKTeco ADMS message format and is tested with simulated messages, not a real device.
-- The compass on the home page and the app icon are drawn in code. The original logo file is not in this repository.
+- The original compass logo file is not in this repository, so the name appears as text and no substitute is drawn.
+- Pulse and 360° results are hidden for small groups, but a database administrator can still read the tables.
+- Automatic emails carry the brand but their text is English only.
 - Not on PyPI; install from git as above.
 
 ## Roadmap

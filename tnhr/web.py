@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__
+from .brand import token
 from .integrations import deliver_soon
 from .security import SESSION_TTL
 from .storage import ROOT, db, ensure_db
@@ -83,8 +84,8 @@ class WebBase(BaseHTTPRequestHandler):
         hit = _STATIC_CACHE.get(rel)
         if not hit or hit[0] != mtime:
             raw = path.read_bytes()
-            if path.suffix in (".html", ".js"):
-                raw = raw.replace(b"__ASSET_VERSION__", asset_version().encode()).replace(b"__APP_VERSION__", __version__.encode())
+            if path.suffix in (".html", ".js", ".webmanifest"):
+                raw = raw.replace(b"__ASSET_VERSION__", asset_version().encode()).replace(b"__APP_VERSION__", __version__.encode()).replace(b"__THEME_COLOR__", token("bg-chrome").encode())
             hit = _STATIC_CACHE[rel] = (mtime, raw, gzip.compress(raw, 9, mtime=0), '"' + hashlib.sha256(raw).hexdigest()[:20] + '"')
         _, raw, packed, etag = hit
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"

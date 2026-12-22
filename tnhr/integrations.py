@@ -8,6 +8,8 @@ from datetime import datetime
 from email.message import EmailMessage
 from urllib.parse import urlencode, urlparse
 
+from .brand import token
+from .core import esc
 from .storage import db, rows
 
 MAX_ATTEMPTS = 5
@@ -90,12 +92,26 @@ def smtp_configured() -> bool:
     return bool(os.environ.get("TNHR_SMTP_HOST"))
 
 
+def email_html(subject: str | None, body: str | None) -> str:
+    """Branded version of a plain message. Styles are inline because mail apps drop style sheets."""
+    c, font = token, "Arial,'Noto Sans Bengali',Vrinda,sans-serif"
+    paras = "".join(f'<p style="margin:0 0 14px">{esc(p).replace(chr(10), "<br>")}</p>' for p in re.split(r"\n{2,}", (body or "").strip()) if p)
+    return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0;background:{c('bg-page')}"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:{c('bg-surface')};border:1px solid {c('border-subtle')}">
+<tr><td style="background:{c('bg-chrome')};border-bottom:3px solid {c('accent')};padding:16px 24px;font:bold 17px {font};color:{c('text-on-chrome-strong')}">TRUE NORTH <span style="color:{c('accent-on-chrome')}">CENTRAL HR</span></td></tr>
+<tr><td style="padding:24px;font:16px/1.7 {font};color:{c('text-primary')}"><h1 style="margin:0 0 14px;font:bold 19px/1.5 {font};color:{c('text-heading')}">{esc(subject)}</h1>{paras}</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid {c('border-subtle')};font:13px/1.6 {font};color:{c('text-muted')}">True North Digital, Human Resources</td></tr>
+</table></td></tr></table></body></html>"""
+
+
 def _send_email(item: dict) -> str | None:
     msg = EmailMessage()
     msg["Subject"] = re.sub(r"[\r\n]+", " ", item["subject"] or "")
     msg["From"] = os.environ.get("TNHR_SMTP_FROM") or os.environ.get("TNHR_SMTP_USER") or "hr@localhost"
     msg["To"] = re.sub(r"[\r\n]+", "", item["recipient"] or "")
     msg.set_content(item["body"] or "")
+    msg.add_alternative(email_html(item["subject"], item["body"]), subtype="html")
     port = int(os.environ.get("TNHR_SMTP_PORT", "587"))
     cls = smtplib.SMTP_SSL if port == 465 else smtplib.SMTP
     with cls(os.environ["TNHR_SMTP_HOST"], port, timeout=15) as s:

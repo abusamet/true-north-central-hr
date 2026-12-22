@@ -306,7 +306,7 @@ def profile_strength(profile: dict) -> dict:
 # Six numbered Master CV sections (pts badges match Profile Strength weights)
 CV_SECTIONS = [
     {"n": 1, "key": "personal", "title": "Personal Information & Passport Photo", "points": 25, "mandatory": True,
-     "fields": ["name", "phone", "email", "address", "photo"]},
+     "fields": ["name", "phone", "email", "address", "father_name", "mother_name", "photo"]},
     {"n": 2, "key": "educational", "title": "Educational Qualification", "points": 20, "mandatory": True,
      "fields": ["education", "cgpa", "passing_year"]},
     {"n": 3, "key": "work", "title": "Work Experiences", "points": 20, "mandatory": False,

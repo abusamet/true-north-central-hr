@@ -787,7 +787,7 @@ class StaffV04PureTests(unittest.TestCase):
         for x in ("TRUE","Reference:","Prepared by","Approved by","Authorized Signature","Confidential","@page","Print"): self.assertIn(x,h)
     def test_admit_print_generic(self):
         h=app.admit_card_print("Demo Candidate","TN-EXAM-0001","TN-2026-0001","HR Executive","True North Digital","18 Dec 2026 16:00","Online Portal","60 min","65")
-        for x in ("Candidate Photo","QR / Barcode","Instructions","Exam Roll ID"): self.assertIn(x,h)
+        for x in ("Candidate Photo","data-qr=","Instructions","Roll No.","Tracking ID"): self.assertIn(x,h)
     def test_ics(self): self.assertIn("BEGIN:VEVENT",app.ics_event("Interview","2026-12-22 11:00","Dhaka"))
 
 class StaffV04ApiTests(unittest.TestCase):
@@ -995,7 +995,7 @@ class UiRedesignTests(unittest.TestCase):
                        'aria-label="Quick navigation"', "Skip to content"]:
             self.assertIn(marker, self.html)
     def test_skeleton_dark_and_language_preserved(self):
-        for marker in ["skeleton", "shimmer", "body.dark", "toggleDark",
+        for marker in ["skeleton", "shimmer", "[data-theme=dark]", "toggleDark",
                        "toggleLang", "prefers-reduced-motion"]:
             self.assertIn(marker, self.html)
     def test_tables_scroll_and_staff_sidebar(self):

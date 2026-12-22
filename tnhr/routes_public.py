@@ -27,6 +27,14 @@ API_QUERIES = {
     "applications": "SELECT id,app_id,job_id,status,created FROM applications WHERE deleted_at IS NULL"}
 
 
+def free_code(c, table: str, prefix: str) -> str:
+    """A random sign-in ID nobody has yet. ``table`` is a fixed name from this file, never user input."""
+    for size in (9000, 9000, 9000, 9_000_000):
+        code = f"{prefix}-{secrets.randbelow(size) + size // 9}"
+        if not one(c, f"SELECT 1 FROM {table} WHERE code=?", (code,)): return code
+    raise FriendlyError("Please try again")
+
+
 class PublicRoutes(McpRoutes):
     def send_text(self, text, *args, **kw):
         if "<!-- demo-label -->" in text and self.conn is not None and demo_active(self.conn):
@@ -438,7 +446,7 @@ class PublicRoutes(McpRoutes):
         if path == "/api/admin/panelists" and method == "POST":
             u = self.require(c, HR)
             if not u: return
-            code = data.get("code") or f"PANEL-{secrets.randbelow(9000)+1000}"
+            code = data.get("code") or free_code(c, "panelists", "PANEL")
             passcode = check_passcode(data.get("passcode"))
             try:
                 cur = c.execute("INSERT INTO panelists(code,name,passcode) VALUES(?,?,?)",
@@ -490,7 +498,7 @@ class PublicRoutes(McpRoutes):
         if path == "/api/admin/examiners" and method == "POST":
             u = self.require(c, HR)
             if not u: return
-            code = data.get("code") or f"EXAMINER-{secrets.randbelow(9000)+1000}"
+            code = data.get("code") or free_code(c, "examiners", "EXAMINER")
             passcode = check_passcode(data.get("passcode"))
             try:
                 cur = c.execute("INSERT INTO examiners(code,name,passcode) VALUES(?,?,?)",

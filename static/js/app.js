@@ -56,10 +56,10 @@ function chrome() {
   paint($('#topnav'), h`${[['jobs', 'Careers'], ['examportal', 'Online exam'], ['joining', 'Joining'], ['notices', 'Notices']].map(([v, l]) => h`<a href="#/${v}" ${cur(v)}>${t(l)}</a>`)}`);
   paint($('#headtools'), h`<button type="button" class="icon-btn hide-xs" data-act="lang" aria-label="${S.lang === 'bn' ? 'Switch to English' : 'বাংলায় দেখুন'}" lang="${S.lang === 'bn' ? 'en' : 'bn'}"><b>${S.lang === 'bn' ? 'EN' : 'বাং'}</b></button>
    ${isStaff() ? h`<button type="button" class="icon-btn hide-xs" data-act="palette" aria-label="${t('Search and commands')}">${icon('search')}</button><button type="button" class="icon-btn" data-act="bell" aria-label="${t('Notifications')}">${icon('bell')}<span class="badge" id="bellnum" hidden></span></button>` : ''}
-   ${S.me ? h`<a class="signin-btn" href="#/${isStaff() ? 'staff/home' : 'mine'}">${S.me.name.split(' ')[0]}</a>` : h`<a class="signin-btn" href="#/login">${t('Sign in')}</a>`}`);
+   ${S.me ? h`<a class="signin-btn me" href="#/${isStaff() ? 'staff/home' : 'mine'}" aria-label="${S.me.name}"><span class="hide-xs">${S.me.name.split(' ')[0]}</span><span class="only-xs" aria-hidden="true">${[...S.me.name][0]}</span></a>` : h`<a class="signin-btn" href="#/login">${t('Sign in')}</a>`}`);
   badge();
   const bar = isStaff() ? [['staff/home', 'home', 'Home'], ['staff/leave', 'leaf', 'Leave'], isPay() || S.me.role === 'Dept Head' ? ['staff/approvals', 'check', 'Approvals'] : ['staff/self', 'cash', 'Payslips'], ['staff/calendar', 'cal', 'Calendar']]
-    : [['home', 'home', 'Home'], ['jobs', 'case', 'Jobs'], ['examportal', 'pen', 'Exam'], S.me ? ['mine', 'doc', 'Applications'] : ['guest', 'user', 'My status']];
+    : [['home', 'home', 'Home'], ['jobs', 'case', 'Jobs'], ['examportal', 'pen', 'Exam'], S.me ? ['mine', 'doc', 'Applications'] : ['guest', 'user', 'Status']];
   paint($('#bottomnav'), h`${bar.map(([v, i, l]) => h`<a href="#/${v}" ${v === S.route.view || v === `${S.route.view}/${S.route.sub || 'home'}` ? 'aria-current=page' : ''}>${icon(i)}<span>${t(l)}</span></a>`)}<a href="#/home" data-act="menu">${icon('menu')}<span>${t('More')}</span></a>`);
   paint($('#footer'), h`<div class="foot-in"><div><div class="logo">TRUE NORTH <span>CENTRAL HR</span></div><p>© 2026 True North Digital${demo && h`<br>${t('Demo workspace with sample data')}`}</p></div>
    <nav aria-label="${t('Footer')}">${[['login', 'Staff sign in'], ['jobs', 'Careers'], ['examportal', 'Online exam'], ['viva', 'Viva panel'], ['examiner', 'External examiner'], ['joining', 'Joining and onboarding']].map(([v, l]) => h`<a href="#/${v}">${t(l)}</a>`)}<a href="/faq">${t('Questions')}</a><a href="/privacy">${t('Privacy')}</a><a href="/terms">${t('Terms')}</a><a href="/status">${t('System status')}</a></nav></div>`);
@@ -76,7 +76,7 @@ function toggleMenu() {
     ${staff ? h`<a href="#/staff/home">${icon('board')}${t('Staff workspace')}</a>` : ''}<div data-staffmenu></div>${staff ? h`<h4>${t('Public pages')}</h4>` : ''}
     ${MENU.map(([v, i, l]) => h`<a href="#/${v}" ${cur(v)}>${icon(i)}${t(l)}</a>`)}
     <h4>${t('Your account')}</h4>${S.me ? h`${S.me.role === 'Candidate' ? h`<a href="#/mine">${icon('doc')}${t('My applications')}</a>` : ''}<a href="#/profile">${icon('user')}${t('My profile')}</a><button type="button" data-act="logout">${icon('out')}${t('Sign out')}</button>` : h`<a href="#/login">${icon('user')}${t('Sign in')}</a>`}
-    <h4>${t('Display')}</h4><button type="button" data-act="lang">${icon('lang')}${S.lang === 'bn' ? 'English' : 'বাংলা'}</button><button type="button" data-act="dark">${icon('moon')}${document.body.classList.contains('dark') ? t('Light mode') : t('Dark mode')}</button>
+    <h4>${t('Display')}</h4><button type="button" data-act="lang">${icon('lang')}${S.lang === 'bn' ? 'English' : 'বাংলা'}</button>${S.lang === 'bn' && h`<button type="button" data-act="digits">${icon('chart')}${S.digits === 'en' ? 'বাংলা সংখ্যা দেখান (১২৩)' : 'ইংরেজি সংখ্যা দেখান (123)'}</button>`}<button type="button" data-act="dark">${icon('moon')}${document.documentElement.dataset.theme === 'dark' ? t('Light mode') : t('Dark mode')}</button>
     <button type="button" data-act="density">${icon('menu')}${document.body.classList.contains('compact') ? t('Comfortable spacing') : t('Compact spacing')}</button><button type="button" data-act="install" ${installer ? '' : 'hidden'}>${icon('bolt')}${t('Install app')}</button></nav>` });
   const d = $('dialog:last-of-type'); d.id = 'menu'; $('#burger').setAttribute('aria-expanded', 'true');
   d.addEventListener('click', (e) => { if (e.target.closest('a')) d.close(); });
@@ -85,11 +85,12 @@ function toggleMenu() {
 }
 const closeMenu = () => $('#menu')?.close();
 async function toggleLang() { S.lang = S.lang === 'bn' ? 'en' : 'bn'; save('tnhr_lang', S.lang); document.documentElement.lang = S.lang; closeMenu(); await loadLang(); render({ quiet: true }); }
-function toggleDark() { save('tnhr_dark', document.body.classList.toggle('dark') ? '1' : '0'); closeMenu(); }
+function toggleDark() { const d = document.documentElement, dark = d.dataset.theme !== 'dark'; d.dataset.theme = dark ? 'dark' : 'light'; save('tnhr_dark', dark ? '1' : '0'); closeMenu(); }
+function toggleDigits() { S.digits = S.digits === 'en' ? 'bn' : 'en'; save('tnhr_digits', S.digits); closeMenu(); render({ quiet: true }); }
 
 let installer = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; });
 on({
-  menu: () => { toggleMenu(); }, lang: toggleLang, dark: toggleDark, retry: () => render(), skip: () => { $('#app').focus(); $('#app').scrollIntoView(); }, density: () => { save('tnhr_compact', document.body.classList.toggle('compact') ? '1' : '0'); closeMenu(); },
+  menu: () => { toggleMenu(); }, lang: toggleLang, dark: toggleDark, digits: toggleDigits, retry: () => render(), skip: () => { $('#app').focus(); $('#app').scrollIntoView(); }, density: () => { save('tnhr_compact', document.body.classList.toggle('compact') ? '1' : '0'); closeMenu(); },
   install: async () => { closeMenu(); await installer?.prompt(); installer = null; },
   logout: async () => { closeMenu(); try { await post('/api/auth/logout'); } catch { /* the local sign-out below still happens */ } signOutLocal(); unread = 0; go('home'); toast(t('You are signed out')); },
   palette: async () => { if (!isStaff() || document.body.classList.contains('in-exam') || $('dialog[open]')) return; (await M.staff()).palette(); },
@@ -109,15 +110,15 @@ const seen = 'IntersectionObserver' in window && new IntersectionObserver((list)
 function countUp(el) { const end = +el.dataset.count, start = performance.now(); if (!end || !motionOK()) return; const f = (now) => { const p = Math.min(1, (now - start) / 700); el.textContent = num(Math.round(end * (1 - (1 - p) ** 3))); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
 function enhance(box) {
   $$('.reveal,[data-count]', box).forEach((el) => (seen && motionOK() ? seen.observe(el) : el.classList.add('in')));
-  const hero = $('[data-scene]', box);
-  if (hero && motionOK() && (navigator.deviceMemory ?? 4) >= 2) (window.requestIdleCallback || setTimeout)(async () => { try { (await import('./scene.js?v=__ASSET_VERSION__')).start(hero); } catch { /* the page is complete without it */ } }, { timeout: 2500 });
+  // The WebGL layer is retired (docs/brand/archive/scene.js). The compass orbit is CSS and rests when it is off screen.
+  const orbit = $('.orbit', box); if (orbit && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => orbit.classList.toggle('paused', !e.isIntersecting)).observe(orbit);
 }
 if (motionOK() && matchMedia('(hover:hover) and (pointer:fine)').matches) {
   let live = null;
   const drop = () => { if (live) { live.classList.remove('live'); live.style.removeProperty('--rx'); live.style.removeProperty('--ry'); live = null; } };
   document.addEventListener('pointermove', (e) => {
     const el = e.target.closest?.('.tilt'); if (el !== live) drop(); if (!el) return;
-    const b = el.getBoundingClientRect(), max = +(el.dataset.tilt || 10); live = el; el.classList.add('live');
+    const b = el.getBoundingClientRect(), max = 2 * Math.min(8, +(el.dataset.tilt || 8)); live = el; el.classList.add('live');
     el.style.setProperty('--ry', `${((e.clientX - b.left) / b.width - 0.5) * max}deg`); el.style.setProperty('--rx', `${(0.5 - (e.clientY - b.top) / b.height) * max}deg`);
   }, { passive: true });
   document.addEventListener('pointerleave', drop);

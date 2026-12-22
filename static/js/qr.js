@@ -43,5 +43,5 @@ function penalty(g) {
 export function qrSvg(text) {
   const m = qrMatrix(text), n = m.length + 8; let d = '';
   m.forEach((r, y) => r.forEach((x, c) => { if (x) d += `M${c + 4} ${y + 4}h1v1h-1z`; }));
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path fill="#000" d="${d}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code" shape-rendering="crispEdges"><path style="fill:var(--tn-paper)" d="M0 0h${n}v${n}H0z"/><path style="fill:var(--tn-ink)" d="${d}"/></svg>`;
 }

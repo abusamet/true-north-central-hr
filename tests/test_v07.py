@@ -563,7 +563,7 @@ class WorkspaceTests(Live):
 
     def test_admit_card_is_the_a4_card_with_the_exam_details(self):
         s, h = self.call("/api/guest/admit-card-print", "POST", {"code": "TN-2026-0001", "mobile": "01700000000", "stage": "MCQ"}); self.assertEqual(s, 200)
-        for x in ("data-qr=", "Exam Roll ID", "60 min", "letterhead", "Demo workspace. Sample data"): self.assertIn(x, h)
+        for x in ("data-qr=", "Roll No.", "60 min", "letterhead", "Demo workspace. Sample data"): self.assertIn(x, h)
         self.assertTrue(self.call("/api/health")[1]["sandbox"])
         self.sql("UPDATE users SET status='Inactive' WHERE email IN ('candidate@example.com','employee@truenorthdigital.tech')")
         try:

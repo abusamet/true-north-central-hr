@@ -40,7 +40,9 @@ class StaffRoutes(Insights, GrowthRoutes):
                      "notices-page": ("Notices", "".join(f"<p><b>{esc(n['title'])}</b> — {esc(n['body'])}</p>" for n in rows(c,"SELECT * FROM notices WHERE deleted_at IS NULL AND COALESCE(audience,'All') IN ('All','Candidates') AND target_company IS NULL AND target_department IS NULL ORDER BY id DESC LIMIT 20")) or "<p>No notices yet.</p>"),
                      "status": ("System Status", "<p>The website and its database are working.</p>")}
             t, b = pages[path[1:]]
-            self.send_text(print_doc(t, "TN-" + path[1:].upper(), b)); return True
+            self.send_text(print_doc(t, "TN-" + path[1:].upper(), b, public=True)); return True
+        if path == "/brand":  # the page itself checks for an administrator
+            self.send_response(302); self.send_header("Location", "/#/staff/brand"); self.send_header("Content-Length", "0"); self.end_headers(); return True
         m = re.match(r"^/job/(\d+)$", path)
         if m:
             j = one(c, "SELECT * FROM jobs WHERE id=? AND deleted_at IS NULL AND status<>'Draft'", (m.group(1),))
@@ -49,7 +51,7 @@ class StaffRoutes(Insights, GrowthRoutes):
             self.send_text(print_doc(title, f"JOB-{j['id']:04d}",
                 f"<p><b>{j['company']}</b> · {j['department']} · {j['location']} · {j['type']}</p>"
                 f"<p>Vacancy: {j['vacancy']} · Deadline: {j['deadline']}</p><p>{j['description']}</p>"
-                f"<p><b>Requirements:</b> {j['requirements']}</p><p><a href='/#job-{j['id']}'>Open this job and apply</a></p>"))
+                f"<p><b>Requirements:</b> {j['requirements']}</p><p><a href='/#job-{j['id']}'>Open this job and apply</a></p>", public=True))
             return True
         if path == "/api/cron/run-due" and method == "POST":
             secret = os.environ.get("TNHR_CRON_SECRET", "")
@@ -530,8 +532,8 @@ class StaffRoutes(Insights, GrowthRoutes):
                 trs="".join(f"<tr><td>{k.replace('_',' ').title()}</td><td class='num'>{show(k,v)}</td><td class='num'>{show(k,deltas.get(k,''))}</td></tr>" for k,v in data.items() if not isinstance(v,(dict,list)))
                 funnel="".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k,v in data["recruitment_funnel"].items())
                 self.send_text(print_doc(f"Month-End Report Pack — {month}",f"TN-MONTH-{month}",
-                    f"<h3 style='font-family:Arial'>Executive Summary</h3><table><tr><th>Metric</th><th>Value</th><th>Δ vs prev</th></tr>{trs}</table>"
-                    f"<h3 style='font-family:Arial'>Recruitment Funnel</h3><table>{funnel}</table>")); return True
+                    f"<h3>Executive Summary</h3><table><tr><th>Metric</th><th>Value</th><th>Δ vs prev</th></tr>{trs}</table>"
+                    f"<h3>Recruitment Funnel</h3><table>{funnel}</table>")); return True
             if qs.get("format")=="csv":
                 flat={k:v for k,v in data.items() if not isinstance(v,(dict,list))}
                 self.send_text(to_csv([flat],list(flat.keys())),"text/csv"); return True

@@ -1,7 +1,7 @@
 // Shared browser core: safe templates, API client, forms, dialogs, lists, language and documents.
 // Every value placed in h`...` is escaped unless it is itself an h`...` result.
 
-export const S = { me: null, token: read('tnhr_token') || '', lang: document.documentElement.lang === 'bn' ? 'bn' : 'en', route: { view: 'home', sub: '', arg: '' } };
+export const S = { me: null, token: read('tnhr_token') || '', lang: document.documentElement.lang === 'bn' ? 'bn' : 'en', digits: read('tnhr_digits') === 'en' ? 'en' : 'bn', route: { view: 'home', sub: '', arg: '' } };
 export const HR = ['Super Admin', 'HR Admin', 'HR'], PAY = [...HR, 'Finance'];
 export const isHR = () => !!S.me && HR.includes(S.me.role), isPay = () => !!S.me && PAY.includes(S.me.role), isAdmin = () => S.me?.role === 'Super Admin';
 export const motionOK = () => document.documentElement.classList.contains('motion');
@@ -27,15 +27,17 @@ export function tx(s) {
   for (const [re, to] of BN.PATTERNS) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$(\d)/g, (_, n) => BN.TEXT[m[n]] || m[n] || ''));
   return s;
 }
-const loc = () => (S.lang === 'bn' ? 'bn-BD' : 'en-GB');
-export const num = (n, d = 0) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString(S.lang === 'bn' ? 'bn-BD' : 'en-US', { maximumFractionDigits: d }));
-export const money = (n) => (n === null || n === undefined ? '—' : '৳ ' + Number(n).toLocaleString(S.lang === 'bn' ? 'bn-BD' : 'en-US', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }));
+/** Bangla text can keep English digits: `nu-latn` changes the digits and nothing else. */
+const bnLoc = () => (S.digits === 'en' ? 'bn-BD-u-nu-latn' : 'bn-BD');
+const loc = () => (S.lang === 'bn' ? bnLoc() : 'en-GB');
+export const num = (n, d = 0) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString(S.lang === 'bn' ? bnLoc() : 'en-US', { maximumFractionDigits: d }));
+export const money = (n) => (n === null || n === undefined ? '—' : '৳\u00a0' + Number(n).toLocaleString(S.lang === 'bn' ? bnLoc() : 'en-US', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }));
 export function day(s, o = { day: 'numeric', month: 'short', year: 'numeric' }) {
   if (!s) return '—';
   const d = new Date(String(s).length <= 10 ? s + 'T00:00' : s); return isNaN(d) ? s : d.toLocaleDateString(loc(), o);
 }
-export const when = (s) => (s ? day(s, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
-export const clock = (s) => (s ? new Date('2000-01-01T' + s).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' }) : '—');
+export const when = (s) => (s ? day(s, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }) : '—');
+export const clock = (s) => (s ? new Date('2000-01-01T' + s).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }) : '—');
 export const monthName = (m) => day(m + '-01', { month: 'short', year: 'numeric' });
 export const isoDay = (d = new Date()) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 export const thisMonth = () => isoDay().slice(0, 7);
@@ -55,13 +57,16 @@ const ICONS = {
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', leaf: 'M5 20c0-9 5-14 15-15 0 10-5 15-12 14M5 20c2-5 5-8 9-10', cash: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.500 9v.010M17.500 15v.010', doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', check: 'M4 12l5 5L20 6', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', chart: 'M4 20V4M4 20h16M8 16v-4M13 16V8M18 16v-6', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M2 12h3M19 12h3M4.900 19.100L7 17M17 7l2.100-2.100',
   bolt: 'M13 2L5 14h6l-1 8 8-12h-6z', chat: 'M4 5h16v11H9l-5 4z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5', x: 'M5 5l14 14M19 5L5 19', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  ok: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6', warn: 'M12 3.500L2.500 20h19zM12 10v4.500M12 17v.010', bad: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 9l6 6M15 9l-6 6',
   moon: 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z', lang: 'M3 6h10M8 4v2c0 5-2 8-5 9M5 10c1 3 4 5 7 5M12 20l4-10 4 10M13.500 17h5', out: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9', menu: 'M4 7h16M4 12h16M4 17h16', board: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', mic: 'M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4',
 };
 export const icon = (n) => raw(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n] || ICONS.doc}"/></svg>`);
 const TONE = { ok: ['Active', 'Approved', 'Paid', 'Hired', 'Completed', 'Published', 'Live', 'Scored', 'Sent', 'Selected', 'Present', 'Submitted', 'Offer Accepted', 'Reimbursed', 'Marked', 'accept'], bad: ['Rejected', 'Absent', 'Inactive', 'Exited', 'Window Closed', 'Failed', 'Not Selected', 'Offer Declined', 'Disabled', 'Revoked', 'decline', 'auto-submitted'], warn: ['Pending', 'Pending Activation', 'Unpaid', 'Queued', 'Upcoming', 'Draft', 'Under Review', 'In Progress', 'Invited'] };
-export const pill = (s, tone) => (s ? h`<span class="pill ${tone || Object.keys(TONE).find((k) => TONE[k].includes(s)) || ''}">${t(s)}</span>` : '');
+/** A status label. Good, waiting and refused each have their own icon shape, so colour is never the only sign. */
+export const pill = (s, tone) => { const k = tone || Object.keys(TONE).find((x) => TONE[x].includes(s)) || ''; return s ? h`<span class="pill ${k}">${ICONS[k] && icon(k)}${t(s)}</span>` : ''; };
+export const code = (s) => h`<span class="code">${s}</span>`;
 export const empty = (title, text, action) => h`<div class="empty"><b>${title}</b>${text && h`<p>${text}</p>`}${action}</div>`;
-export const note = (text, tone = '') => h`<div class="note ${tone}" role="${tone === 'bad' ? 'alert' : 'status'}">${text}</div>`;
+export const note = (text, tone = '') => h`<div class="note ${tone}" role="${tone === 'bad' ? 'alert' : 'status'}">${ICONS[tone] && icon(tone)}<div>${text}</div></div>`;
 export const pipe = (status) => h`<ol class="pipe" aria-label="${t('Progress')}">${STAGES.map((s, i) => { const at = STAGES.indexOf(status); return h`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}>${t(s)}</li>`; })}</ol>`;
 export const btn = (label, act, o = {}) => h`<button type="button" class="btn ${o.cls || 'ghost'}" data-act="${act}" data-id="${o.id ?? ''}" data-v="${o.v ?? ''}" ${o.aria ? h`aria-label="${o.aria}"` : ''} ${o.off ? raw('disabled') : ''}>${o.icon ? icon(o.icon) : ''}${label}</button>`;
 export const link = (label, href, cls = 'btn ghost') => h`<a class="${cls}" href="#/${href}">${label}</a>`;
@@ -179,7 +184,7 @@ export const showSecret = (title, items, text) => dialog({ title, body: h`<div c
 export function toast(msg, { bad, undo } = {}) {
   let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); if (box.showPopover) box.popover = 'manual'; document.body.append(box); }
   const el = document.createElement('div'); el.className = 'toast' + (bad ? ' bad' : ''); if (bad) el.role = 'alert';
-  paint(el, h`<span>${msg}</span>${undo && h`<button type="button">${t('Undo')}</button>`}`);
+  paint(el, h`${icon(bad ? 'bad' : 'ok')}<span>${msg}</span>${undo && h`<button type="button">${t('Undo')}</button>`}`);
   $('button', el)?.addEventListener('click', async () => { el.remove(); try { await undo(); toast(t('Undone')); refresh(); } catch (e) { toast(e.message, { bad: true }); } });
   box.append(el); if (box.showPopover) { try { box.hidePopover(); } catch { /* not open */ } box.showPopover(); } // above open dialogs
   setTimeout(() => el.remove(), undo ? 9000 : bad ? 7000 : 4000);
@@ -187,13 +192,15 @@ export function toast(msg, { bad, undo } = {}) {
 
 // ---------- documents and downloads ----------
 /** Fetch a printable A4 page with the sign-in header and show it with a print button. */
+/** Wait for the document's fonts, at most 3 seconds, so a printed page never uses the stand-in font. */
+const fontsIn = (doc) => Promise.race([Promise.all([...doc.fonts].map((x) => x.load().catch(() => {}))), new Promise((ok) => setTimeout(ok, 3000))]);
 export async function openDoc(path, o = {}) {
   let html = await (await call(path, o)).text();
   if (html.includes('data-qr=')) { const { qrSvg } = await import('./qr.js?v=__ASSET_VERSION__'); html = html.replace(/data-qr="([^"]+)">[^<]*(<br>[^<]*)?</g, (m, v) => `style="border:0">${qrSvg(new DOMParser().parseFromString(v, 'text/html').body.textContent)}<`); }
   return dialog({
     title: t('Document'), cls: 'doc', body: h`<iframe title="${t('Document')}"></iframe>`,
     foot: h`<div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Close')}</button><button type="button" class="btn gold" data-prn>${t('Print or save PDF')}</button></div>`,
-    ready: (d) => { const f = $('iframe', d); f.srcdoc = html.replace('</head>', '<style>.printbtn{display:none}body{padding:22px}@media print{body{padding:0}}</style></head>'); $('[data-prn]', d).onclick = () => { f.contentWindow.focus(); f.contentWindow.print(); }; },
+    ready: (d) => { const f = $('iframe', d); f.srcdoc = html.replace('</head>', '<style>.printbtn{display:none}body{padding:22px}@media print{body{padding:0}}</style></head>'); $('[data-prn]', d).onclick = async () => { await fontsIn(f.contentDocument); f.contentWindow.focus(); f.contentWindow.print(); }; },
   });
 }
 export async function download(path, name, o) {

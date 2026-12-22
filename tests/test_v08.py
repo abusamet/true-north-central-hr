@@ -161,6 +161,13 @@ class McpTests(Live):
         self.assertEqual(self.rpc(k, "notifications/initialized", modern=False, rid=None), (202, None))
         self.assertEqual(len(self.rpc(k, "tools/list", modern=False)[1]["result"]["tools"]), 1)
 
+    def test_panel_codes_never_collide(self):
+        from unittest.mock import patch
+        hr = self.tok("hr"); seq = iter([5, 5, 6] + [7] * 9)
+        with patch("tnhr.routes_public.secrets.randbelow", side_effect=lambda n: next(seq)):
+            got = [self.call("/api/admin/panelists", "POST", {"name": f"P{i}"}, hr) for i in (1, 2)]
+        self.assertEqual([g[0] for g in got], [200, 200]); self.assertNotEqual(got[0][1]["code"], got[1][1]["code"])
+
 
 if __name__ == "__main__":
     unittest.main()

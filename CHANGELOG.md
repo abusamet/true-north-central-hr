@@ -1,4 +1,27 @@
 # Changelog
+## v0.8.0 — 2026-12-22
+**New for staff**
+- Goals, recognition, 360° feedback and pulse surveys. Pulse needs 5 answers and feedback 3 before anything is shown.
+- Skills, internal jobs with a skills match, policies confirmed by typed name, joining and leaving checklists.
+- Rotating shifts. Clock-in without internet is kept on the phone and sent later for HR approval.
+- Interview booking warns about clashes. A read-only MCP server lets AI tools query data with a scoped API key.
+
+**Brand (Gates 0–3 and 5–8 of `docs/brand/BRAND-PROMPT-v2.md`)**
+- One generated colour file for screens, print, email and the app manifest; CI fails on a colour written elsewhere.
+- Public Sans, Noto Sans Bengali and JetBrains Mono, self-hosted. Bangla amounts now line up digit under digit.
+- Each status has its own icon shape. Pending leave and unpaid salary show beside the balance.
+- Admit card in the Bangladeshi order with Roll No. and Tracking ID largest. Payslips say if they are unpaid.
+- Branded email, live style guide at `/brand`, and a choice of digits in Bangla. The WebGL layer is retired.
+- Gate 4 (logo) is waiting for the original compass file.
+
+**Fixed**
+- Clicking a menu right after closing a dialog could leave the old page on screen.
+- The staff header broke at 320 px and pushed the bell off the screen.
+- Two panel members could draw the same random ID, and the second could not be added.
+- Public pages such as Questions no longer carry signature lines or "Confidential".
+
+**Going back.** Branch `brand/backup-pre-v2` is the state before the brand work and before v0.8.0. New tables and columns are ignored by v0.7.0.
+
 ## v0.7.0 — 2026-12-22
 Reasons and evidence for each change are in `RESEARCH.md`.
 
