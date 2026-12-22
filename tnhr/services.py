@@ -8,6 +8,7 @@ from .core import _mins
 from .web import FriendlyError
 from .printing import *   # noqa: F401,F403
 from .storage import *    # noqa: F401,F403
+from .growth import rotation_shift
 from .queries import *    # noqa: F401,F403
 from .payroll import *    # noqa: F401,F403
 from .security import *   # noqa: F401,F403
@@ -22,11 +23,22 @@ class Services:
         return one(c, "SELECT * FROM employees WHERE deleted_at IS NULL AND (user_id=? OR (user_id IS NULL AND lower(email)=?))"
                       " ORDER BY user_id IS NULL LIMIT 1", (u["id"], u["email"].lower()))
 
-    def shift_for(self, c, emp):
+    def shift_for(self, c, emp, day=None):
+        """The person's shift on ``day`` (today by default): rotation first, then their own shift, then the first one."""
+        turn = one(c, "SELECT * FROM shift_rotations WHERE id=?", (emp["rotation_id"],)) if emp and emp.get("rotation_id") else None
+        if turn:
+            r = one(c, "SELECT * FROM shifts WHERE id=?", (rotation_shift(turn, day or date.today().isoformat()),))
+            if r: return r
         r = one(c, "SELECT * FROM shifts WHERE id=?", (emp["shift_id"],)) if emp and emp.get("shift_id") else None
         r = r or one(c, "SELECT * FROM shifts ORDER BY id LIMIT 1")
         return r or {"start": get_setting(c, "shift_start"), "end": get_setting(c, "shift_end"),
                      "grace_min": int(get_setting(c, "grace_min", 15)), "weekly_off": get_setting(c, "weekly_off")}
+
+    def work_day(self, c, emp, day, at) -> str:
+        """The working day a clock time belongs to. After midnight it can still be last night's shift."""
+        before = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+        s = self.shift_for(c, emp, before)
+        return before if _mins(s["end"]) <= _mins(s["start"]) and _mins(at) < _mins(s["start"]) - 720 else day
 
     def holidays(self, c) -> dict:
         """{date: title} of company holidays."""
@@ -113,7 +125,7 @@ class Services:
 
     def refresh_flags(self, c, emp, day) -> dict:
         """Recalculate late, early and overtime from the stored times and the employee's shift."""
-        shift = self.shift_for(c, emp)
+        shift = self.shift_for(c, emp, day)
         r = one(c, "SELECT * FROM attendance WHERE employee_id=? AND day=?", (emp["id"], day))
         f = attendance_flags(r.get("check_in"), r.get("check_out"), shift["start"], shift["end"], int(shift["grace_min"]))
         flags = ",".join(k for k, v in [("late", f["is_late"]), ("early-leave", f["early_leave_min"] > 0 and bool(r.get("check_out"))),
@@ -133,9 +145,7 @@ class Services:
             if not cur.rowcount: continue
             out["stored"] += 1
             if not emp: out["unmatched"] += 1; continue
-            shift, day, tm = self.shift_for(c, emp), p["at"][:10], p["at"][11:]
-            if _mins(shift["end"]) <= _mins(shift["start"]) and _mins(tm) < _mins(shift["start"]) - 720:
-                day = (date.fromisoformat(day) - timedelta(days=1)).isoformat()  # after midnight: still last night's shift
+            day = self.work_day(c, emp, p["at"][:10], p["at"][11:])
             touched.setdefault((emp["id"], day), []).append(p["at"])
         for (emp_id, day), stamps in touched.items():
             emp = one(c, "SELECT * FROM employees WHERE id=?", (emp_id,))
@@ -356,14 +366,14 @@ class Services:
                     log("absent-marked", e["name"])
         elif name == "auto-checkout":
             buf = int(get_setting(c, "auto_checkout_buffer_min", 60))
-            for a in rows(c, "SELECT a.*,e.name,e.shift_id FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day>=? AND a.check_in IS NOT NULL AND a.check_out IS NULL",
+            for a in rows(c, "SELECT a.*,e.name,e.shift_id,e.rotation_id FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day>=? AND a.check_in IS NOT NULL AND a.check_out IS NULL",
                           ((today - timedelta(days=7)).isoformat(),)):
-                shift = self.shift_for(c, a)
+                shift = self.shift_for(c, a, a["day"])
                 end = datetime.fromisoformat(a["day"]) + timedelta(minutes=_mins(shift["end"]) + (1440 if _mins(shift["end"]) <= _mins(shift["start"]) else 0))
                 if now < end + timedelta(minutes=buf): continue
                 # closes at shift end, so a forgotten check-out never creates overtime
                 c.execute("UPDATE attendance SET check_out=?,source='auto' WHERE id=?", (shift["end"] + ":00", a["id"]))
-                self.refresh_flags(c, {"id": a["employee_id"], "shift_id": a["shift_id"]}, a["day"])
+                self.refresh_flags(c, {"id": a["employee_id"], "shift_id": a["shift_id"], "rotation_id": a["rotation_id"]}, a["day"])
                 c.execute("UPDATE attendance SET flags=TRIM(COALESCE(flags,'')||',auto-checkout',',') WHERE id=?", (a["id"],))
                 log("auto-checkout", f"{a['name']} {a['day']}")
         elif name == "leave-accrual":

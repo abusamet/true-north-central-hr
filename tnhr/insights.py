@@ -64,8 +64,7 @@ class Insights:
     def next_punch(self, c, emp) -> tuple[str, str]:
         """('in'|'out', day) for a clock press now. Night shifts close the previous day."""
         now, today = datetime.now(), date.today()
-        shift = self.shift_for(c, emp)
-        if _mins(shift["end"]) <= _mins(shift["start"]) and now.hour * 60 + now.minute < _mins(shift["start"]) - 720:
+        if self.work_day(c, emp, today.isoformat(), now.strftime("%H:%M")) != today.isoformat():
             y = (today - timedelta(days=1)).isoformat()
             r = one(c, "SELECT * FROM attendance WHERE employee_id=? AND day=?", (emp["id"], y))
             if r and r["check_in"]: return "out", y

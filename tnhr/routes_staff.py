@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from .core import *       # noqa: F401,F403
 from .core import _mins
+from .growth import GrowthRoutes
 from .insights import Insights
 from .web import FriendlyError
 from .printing import *   # noqa: F401,F403
@@ -16,7 +17,7 @@ from .integrations import *  # noqa: F401,F403
 from .validation import *  # noqa: F401,F403
 
 
-class StaffRoutes(Insights):
+class StaffRoutes(Insights, GrowthRoutes):
     # ---------- v0.4 staff workspace ----------
     def staff_guard(self, c, module):
         u = self.current_user(c)
@@ -67,7 +68,7 @@ class StaffRoutes(Insights):
                       "payroll":"payroll","pipeline":"pipeline","exams":"exams","viva":"viva","examiners":"viva",
                       "onboarding":"onboarding","notices":"notices","reports":"reports","settings":"settings",
                       "users":"settings","audit":"settings","org":"settings","shifts":"attendance","devices":"attendance","me":"self",
-                      "home":"self","notifications":"self","calendar":"self","analytics":"payroll","hrms":"hrms","automation":"automation",
+                      "home":"self","growth":"self","notifications":"self","calendar":"self","analytics":"payroll","hrms":"hrms","automation":"automation",
                       "month-pack":"reports","approvals":"dashboard","search":"dashboard","backup":"settings",
                       "api-keys":"settings","webhooks":"settings","sessions":"self","totp":"self","merit":"pipeline",
                       "examiner-payments":"payroll","crm":"pipeline","ai":"dashboard","crud":"employees","trash":"employees","jobs":"pipeline","applicants":"pipeline"}
@@ -88,6 +89,7 @@ class StaffRoutes(Insights):
         month = check_month(qs["month"]) if qs.get("month") else today[:7]
         # ----- employee home, notifications, calendar, analytics -----
         if path == "/api/staff/home": return J(self.home_payload(c, u))
+        if path.startswith("/api/staff/growth/"): return self.growth(method, path, c, u, me, data)
         if path == "/api/staff/notifications":
             if method == "POST":
                 c.execute("UPDATE users SET notifications_seen=? WHERE id=?", (datetime.now().isoformat(timespec="seconds"), u["id"])); c.commit()

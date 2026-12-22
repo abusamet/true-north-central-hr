@@ -1,14 +1,14 @@
 // Staff workspace: role-based menu, personal pages (home, my records, leave, approvals, calendar, notices), command palette.
-import { S, HR, $, h, raw, paint, t, tx, api, post, put, del, go, on, refresh, icon, btn, link, pill, note, empty, kv, field, form, formDialog, ask, toast, dialog, openDoc, list, table, num, money, day, when, clock, monthName, isoDay, thisMonth, isHR, isPay, isAdmin, PHONE, pick, uniq } from './core.js?v=__ASSET_VERSION__';
+import { S, HR, read, save, $, h, raw, paint, t, tx, api, post, put, del, go, on, refresh, icon, btn, link, pill, note, empty, kv, field, form, formDialog, ask, toast, dialog, openDoc, list, table, num, money, day, when, clock, monthName, isoDay, thisMonth, isHR, isPay, isAdmin, PHONE, pick, uniq } from './core.js?v=__ASSET_VERSION__';
 
 const L = {
-  people: () => import('./staff-people.js?v=__ASSET_VERSION__'), hiring: () => import('./staff-hiring.js?v=__ASSET_VERSION__'), pay: () => import('./staff-pay.js?v=__ASSET_VERSION__'), system: () => import('./staff-system.js?v=__ASSET_VERSION__'),
+  people: () => import('./staff-people.js?v=__ASSET_VERSION__'), hiring: () => import('./staff-hiring.js?v=__ASSET_VERSION__'), pay: () => import('./staff-pay.js?v=__ASSET_VERSION__'), system: () => import('./staff-system.js?v=__ASSET_VERSION__'), growth: () => import('./staff-growth.js?v=__ASSET_VERSION__'),
 };
 const any = () => true, head = () => isHR() || S.me.role === 'Dept Head', exp = () => head() || S.me.role === 'Finance';
 /** [group, key, icon, label, who, module, function] */
 const MENU = [
-  ['My work', 'home', 'home', 'Home', any, null, vHome], ['My work', 'self', 'user', 'My records', any, null, vSelf], ['My work', 'leave', 'leaf', 'Leave', any, null, vLeave], ['My work', 'requests', 'doc', 'Requests and records', any, 'people', 'vRequests'], ['My work', 'approvals', 'check', 'Approvals', exp, null, vApprovals], ['My work', 'calendar', 'cal', 'Calendar', any, null, vCalendar], ['My work', 'notices', 'bell', 'Notices', any, null, vNotices],
-  ['People', 'employees', 'users', 'Employees', head, 'people', 'vPeople'], ['People', 'attendance', 'clock', 'Attendance', head, 'people', 'vAttendance'], ['People', 'onboarding', 'doc', 'Onboarding', isHR, 'people', 'vOnboarding'],
+  ['My work', 'home', 'home', 'Home', any, null, vHome], ['My work', 'self', 'user', 'My records', any, null, vSelf], ['My work', 'leave', 'leaf', 'Leave', any, null, vLeave], ['My work', 'requests', 'doc', 'Requests and records', any, 'people', 'vRequests'], ['My work', 'approvals', 'check', 'Approvals', exp, null, vApprovals], ['My work', 'growth', 'chart', 'Goals and feedback', any, 'growth', 'vGrowth'], ['My work', 'skills', 'case', 'Skills and internal jobs', any, 'growth', 'vSkills'], ['My work', 'policies', 'doc', 'Policies', any, 'growth', 'vPolicies'], ['My work', 'calendar', 'cal', 'Calendar', any, null, vCalendar], ['My work', 'notices', 'bell', 'Notices', any, null, vNotices],
+  ['People', 'employees', 'users', 'Employees', head, 'people', 'vPeople'], ['People', 'attendance', 'clock', 'Attendance', head, 'people', 'vAttendance'], ['People', 'onboarding', 'doc', 'Onboarding', isHR, 'people', 'vOnboarding'], ['People', 'checklists', 'check', 'Joining and leaving', head, 'growth', 'vChecklists'],
   ['Hiring', 'jobs', 'case', 'Jobs and applicants', isHR, 'hiring', 'vAdmin'], ['Hiring', 'pipeline', 'board', 'Pipeline board', head, 'hiring', 'vPipeline'], ['Hiring', 'merit', 'chart', 'Merit list', isHR, 'hiring', 'vMerit'], ['Hiring', 'exams', 'pen', 'Exams', isHR, 'hiring', 'vExams'], ['Hiring', 'vivas', 'mic', 'Viva and examiners', isHR, 'hiring', 'vVivaAdmin'],
   ['Pay and reports', 'payroll', 'cash', 'Payroll', isPay, 'pay', 'vPayroll'], ['Pay and reports', 'monthpack', 'doc', 'Month-end pack', isPay, 'pay', 'vMonthPack'], ['Pay and reports', 'analytics', 'chart', 'Analytics', isPay, 'pay', 'vAnalytics'], ['Pay and reports', 'reports', 'chart', 'Reports', exp, 'pay', 'vReports'],
   ['System', 'assistant', 'chat', 'Admin assistant', isHR, 'system', 'vAssistant'], ['System', 'automation', 'bolt', 'Automation', isHR, 'system', 'vAutomation'], ['System', 'settings', 'gear', 'Settings and users', isHR, 'system', 'vSettings'], ['System', 'security', 'shield', 'Security', any, 'system', 'vSecurity'], ['System', 'audit', 'search', 'Audit log', isHR, 'system', 'vAudit'], ['System', 'trash', 'trash', 'Trash', isHR, 'system', 'vTrash'],
@@ -32,12 +32,13 @@ export const title = (a, b, c) => h`<div class="head"><div><h2>${a}</h2>${b && h
 // ---------- home ----------
 const STEPS = { two_step: 'Turn on two-step sign-in', office_location: 'Set your office location for attendance', publish_job: 'Publish a circular', bank_details: 'Add bank or wallet details for every employee', email_setup: 'Connect email so queued messages can be sent', demo_removed: 'Deactivate the demo accounts', own_phone: 'Add your mobile number', own_emergency: 'Add an emergency contact', first_clock_in: 'Clock in for the first time' };
 async function vHome(el) {
+  sendPunches();
   const [d, dash] = await Promise.all([api('/api/staff/home'), head() ? api('/api/staff/dashboard') : null]), a = d.attendance_today, todo = d.checklist.filter((c) => !c.done), qr = sessionStorage.getItem('tnhr_qr'), s = dash?.month_end_summary;
   const state = !d.employee ? '' : a?.check_out ? t('Your day is complete') : a?.check_in ? t('You are clocked in') : d.holiday_today ? t('Today is a holiday: {name}', { name: tx(d.holiday_today) }) : d.weekly_off ? t('Today is your weekly day off') : t('You have not clocked in yet');
   const quick = [['staff/leave', 'leaf', t('Ask for leave')], d.employee && ['staff/self', 'cash', t('My payslips')], exp() && ['staff/approvals', 'check', d.approvals ? t('Approvals ({n})', { n: num(d.approvals) }) : t('Approvals')], ['staff/requests', 'doc', t('Send a request')], head() && ['staff/attendance', 'clock', t('Attendance today')], isHR() && ['staff/jobs', 'case', t('Applicants')], isPay() && ['staff/payroll', 'cash', t('Payroll')]].filter(Boolean);
   paint(el, h`${title(t('Hello, {name}', { name: d.name.split(' ')[0] }), day(d.today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}
    ${d.employee ? h`<section class="clock"><div><div class="big">${state}</div><p class="mut" style="margin:6px 0 0">${t('Shift {a} to {b}', { a: clock(d.shift.start), b: clock(d.shift.end) })}${a?.check_in && ` · ${t('In')} ${clock(a.check_in)}`}${a?.check_out && ` · ${t('Out')} ${clock(a.check_out)}`}${a?.late_min > 0 && ` · ${t('{n} minutes late', { n: num(a.late_min) })}`}</p></div>
-     <div class="row">${qr ? btn(t('Finish QR check-in'), 'me.qr', { cls: 'gold' }) : !a?.check_out && (d.clock_in_allowed ? btn(a?.check_in ? t('Clock out') : t('Clock in'), 'me.clock', { cls: 'gold' }) : h`<span class="mut">${t('Clock in with the office QR or device.')}</span>`)}</div>${d.clock_in_allowed && !a?.check_out && h`<p class="mut small" style="margin:0">${t('Your location is read once, only when you press the button, to check you are at the office.')}</p>`}</section>` : ''}
+     <div class="row">${qr ? btn(t('Finish QR check-in'), 'me.qr', { cls: 'gold' }) : !a?.check_out && (d.clock_in_allowed ? btn(a?.check_in ? t('Clock out') : t('Clock in'), 'me.clock', { v: a?.check_in ? 'out' : 'in', cls: 'gold' }) : h`<span class="mut">${t('Clock in with the office QR or device.')}</span>`)}</div>${d.clock_in_allowed && !a?.check_out && h`<p class="mut small" style="margin:0">${t('Your location is read once, only when you press the button, to check you are at the office.')}</p>`}</section>` : ''}
    <nav class="quick" aria-label="${t('Quick actions')}">${quick.map(([v, i, l]) => h`<a href="#/${v}">${icon(i)}${l}</a>`)}</nav>
    ${s && h`<div class="stats">${[[t('Active employees'), num(s.headcount)], [t('Present today'), num(dash.present_today)], [t('Leave waiting'), num(dash.pending_leave)], [t('Open circulars'), num(dash.open_circulars)], [t('Exams today'), num(dash.exams_today)], s.payroll_total !== undefined && [t('Payroll this month'), money(s.payroll_total)]].filter(Boolean).map(([k, v]) => h`<div class="stat"><b>${v}</b>${k}</div>`)}</div>`}
    <div class="cols">
@@ -49,8 +50,27 @@ async function vHome(el) {
    </div>`);
 }
 const where = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error(t('This device cannot share its location. Use the office QR or ask HR.'))); navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), (e) => no(new Error(e.code === 1 ? t('Location is blocked. Allow location for this site, then try again.') : t('We could not read your location. Go near a window and try again.'))), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); });
+// Without internet the press is kept on this phone, under this person's id, and sent later for HR to approve.
+const PK = () => 'tnhr_punches_' + S.me.id, kept = () => { try { return JSON.parse(read(PK()) || '[]'); } catch { return []; } };
+async function keepPunch() {
+  if (!(await ask(t('You are offline'), t('We can keep this clock time on your phone and send it when you are online. HR must approve it.'), { yes: t('Keep it') }))) return;
+  const at = new Date(), pos = await where().catch(() => ({})), action = $('[data-act="me.clock"]')?.dataset.v || 'in';
+  save(PK(), JSON.stringify([...kept(), { id: crypto.randomUUID?.() || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''), at: `${isoDay(at)}T${at.toTimeString().slice(0, 8)}`, action, ...pos }]));
+  toast(t('Kept on this phone'));
+}
+export async function sendPunches() {
+  if (!S.me || !navigator.onLine) return;
+  for (const p of kept()) {
+    try { await post('/api/staff/growth/offline-punch', p); toast(t('Your offline clock time was sent to HR')); } catch (e) { if (!e.status || e.status >= 500 || e.status === 401) return; toast(e.message, { bad: true }); }
+    save(PK(), JSON.stringify(kept().filter((x) => x.id !== p.id)));
+  }
+}
+addEventListener('online', sendPunches);
 on({
-  'me.clock': async () => { const r = await post('/api/staff/me/clock', await where()); toast(r.action === 'in' ? t('Clocked in') : t('Clocked out')); refresh(); },
+  'me.clock': async () => {
+    if (!navigator.onLine) return keepPunch();
+    const r = await post('/api/staff/me/clock', await where()); toast(r.action === 'in' ? t('Clocked in') : t('Clocked out')); refresh();
+  },
   'me.qr': async () => {
     const body = { token: sessionStorage.getItem('tnhr_qr'), ...(await where().catch(() => ({}))) };
     try { await post('/api/staff/attendance/qr-scan', body); } catch (e) {

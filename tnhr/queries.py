@@ -1,7 +1,7 @@
 """Read models shared by the public, guest and exam endpoints."""
 from __future__ import annotations
 import json, time
-from datetime import date
+from datetime import date, datetime
 
 from .core import *  # noqa: F401,F403 - shared domain helpers
 from .storage import rows, one
@@ -92,6 +92,19 @@ def admit_cards_for(c, a):
     cards = sequential_admit_cards(a["status"], a.get("roll"), (ex or {}).get("starts_at") or a.get("exam_at"), mcq_done=done, **more)
     marks = sum(float(q.get("marks") or 0) for q in json.loads(ex["questions"] or "[]")) if ex else 0
     return [{**k, "duration_min": ex["duration_min"] if ex else None, "total_marks": marks or None} for k in cards]
+
+def interview_clashes(c, new: dict, gap_min: int = 60) -> list[str]:
+    """Scheduled interviews within ``gap_min`` minutes that share the candidate or an interviewer."""
+    try: at = datetime.fromisoformat(str(new.get("at")))
+    except ValueError: return []
+    names = lambda s: {x.strip().casefold() for x in str(s or "").split(",") if x.strip()}  # noqa: E731
+    out = []
+    for r in rows(c, "SELECT i.*,a.user_id,u.name,(SELECT user_id FROM applications WHERE id=?) new_user FROM interviews i JOIN applications a ON a.id=i.application_id"
+                     " JOIN users u ON u.id=a.user_id WHERE COALESCE(i.status,'Scheduled')='Scheduled' AND substr(i.at,1,10)=?", (new.get("application_id"), at.date().isoformat())):
+        try: near = abs((datetime.fromisoformat(r["at"]) - at).total_seconds()) < gap_min * 60
+        except ValueError: continue
+        if near and (r["user_id"] == r["new_user"] or names(r["panel"]) & names(new.get("panel"))): out.append(f"{r['at'][11:16]} {r['name']} ({r['panel'] or '-'})")
+    return out
 
 def demo_active(c) -> bool:
     """True while the fictional demo accounts can still sign in. Pages and prints then carry a demo label."""

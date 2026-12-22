@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from .core import *       # noqa: F401,F403
 from .core import _mins
 from . import __version__
+from .mcp import McpRoutes
 from .web import FriendlyError, MAX_BACKUP_BODY, MAX_BODY, log
 from .printing import *   # noqa: F401,F403
 from .storage import *    # noqa: F401,F403
@@ -18,7 +19,15 @@ from .validation import *  # noqa: F401,F403
 GOOGLE_TICKETS: dict[str, tuple[int, float]] = {}
 
 
-class PublicRoutes:
+API_QUERIES = {
+    "jobs": "SELECT id,title,company,department,location,type,vacancy,deadline,status FROM jobs WHERE deleted_at IS NULL",
+    "employees": "SELECT id,name,email,department,designation,company,joined,status FROM employees WHERE deleted_at IS NULL",
+    "attendance": "SELECT a.id,a.employee_id,a.day,a.check_in,a.check_out,a.status,a.late_min,a.overtime_min FROM attendance a",
+    "leaves": "SELECT id,employee_id,kind,start,end,days,status FROM leaves",
+    "applications": "SELECT id,app_id,job_id,status,created FROM applications WHERE deleted_at IS NULL"}
+
+
+class PublicRoutes(McpRoutes):
     def send_text(self, text, *args, **kw):
         if "<!-- demo-label -->" in text and self.conn is not None and demo_active(self.conn):
             text = text.replace("<!-- demo-label -->", "<b>Demo workspace. Sample data, not an official document.</b> ")
@@ -28,6 +37,7 @@ class PublicRoutes:
         self.conn = c
         if path.startswith("/iclock/"):  # attendance devices speak plain text, not JSON
             return self.device_push(method, path, qs, c)
+        if path == "/mcp": return self.mcp(method, c)
         limit = MAX_BACKUP_BODY if path == "/api/staff/backup" else MAX_BODY
         data = self.body_json(limit) if method in ("POST", "PUT", "DELETE") else {}
         HR = list(HR_ROLES)
@@ -241,6 +251,8 @@ class PublicRoutes:
             if not u: return
             if not one(c, "SELECT id FROM applications WHERE id=? AND deleted_at IS NULL", (data["application_id"],)):
                 return self.send_json({"error": "Application not found"}, 404)
+            clash = interview_clashes(c, data) if not data.get("allow_clash") else []
+            if clash: return self.send_json({"error": "This time clashes with another interview", "clashes": clash}, 409)
             cur = c.execute("INSERT INTO interviews(application_id,at,venue,panel) VALUES(?,?,?,?)",
                             (data["application_id"], data.get("at", ""), data.get("venue", "True North Digital Office"),
                              data.get("panel", "")))
@@ -1156,31 +1168,34 @@ class PublicRoutes:
             raise FriendlyError("At least one active Super Admin must remain", 409)
 
     # ---------- read-only API for other systems ----------
-    def api_v1(self, method, path, qs, c):
-        key = self.headers.get("X-API-Key", "")
+    def api_key(self, c):
+        """The active API key sent with this request, or None after answering 401."""
+        key = self.headers.get("X-API-Key") or self.bearer()
         self.throttle("apikey", self.client_ip())
         digest, rec = hashlib.sha256(key.encode()).hexdigest(), None
         for r in rows(c, "SELECT * FROM hr_records WHERE kind='api_key' AND status='Active' AND deleted_at IS NULL") if key else []:
             if hmac.compare_digest(json.loads(r["data"] or "{}").get("secret_hash", ""), digest): rec = r
         if not rec:
             note_failure("apikey", self.client_ip(), self.client_ip())
-            return self.send_json({"error": "A valid X-API-Key header is required"}, 401)
+            self.send_json({"error": "A valid X-API-Key header is required"}, 401)
+        return rec
+
+    def api_read(self, c, rec, name, limit, offset, action="api.read") -> dict:
+        """One page of a data set, written to the audit log. The caller has checked the key's scope."""
+        limit, offset = min(500, max(1, limit)), max(0, offset)
+        total = c.execute(f"SELECT COUNT(*) FROM ({API_QUERIES[name]})").fetchone()[0]
+        data = rows(c, API_QUERIES[name] + " ORDER BY 1 LIMIT ? OFFSET ?", (limit, offset))
+        audit(c, f"api-key {rec['id']}", action, f"{name} {offset}+{len(data)}"); c.commit()
+        return {"data": data, "total": total, "limit": limit, "offset": offset}
+
+    def api_v1(self, method, path, qs, c):
+        rec = self.api_key(c)
+        if not rec: return
         name = path[8:]
-        scopes = json.loads(rec["data"]).get("scopes") or []
-        queries = {
-            "jobs": "SELECT id,title,company,department,location,type,vacancy,deadline,status FROM jobs WHERE deleted_at IS NULL",
-            "employees": "SELECT id,name,email,department,designation,company,joined,status FROM employees WHERE deleted_at IS NULL",
-            "attendance": "SELECT a.id,a.employee_id,a.day,a.check_in,a.check_out,a.status,a.late_min,a.overtime_min FROM attendance a",
-            "leaves": "SELECT id,employee_id,kind,start,end,days,status FROM leaves",
-            "applications": "SELECT id,app_id,job_id,status,created FROM applications WHERE deleted_at IS NULL"}
-        if name not in queries: return self.send_json({"error": "Not found"}, 404)
+        if name not in API_QUERIES: return self.send_json({"error": "Not found"}, 404)
         if method != "GET": return self.send_json({"error": "API keys are read-only"}, 405)
-        if name not in scopes: return self.send_json({"error": f"This key has no '{name}' permission"}, 403)
-        limit, offset = min(500, max(1, int(qs.get("limit", 100)))), max(0, int(qs.get("offset", 0)))
-        total = c.execute(f"SELECT COUNT(*) FROM ({queries[name]})").fetchone()[0]
-        data = rows(c, queries[name] + " ORDER BY 1 LIMIT ? OFFSET ?", (limit, offset))
-        audit(c, f"api-key {rec['id']}", "api.read", f"{name} {offset}+{len(data)}"); c.commit()
-        return self.send_json({"data": data, "total": total, "limit": limit, "offset": offset})
+        if name not in (json.loads(rec["data"]).get("scopes") or []): return self.send_json({"error": f"This key has no '{name}' permission"}, 403)
+        return self.send_json(self.api_read(c, rec, name, int(qs.get("limit", 100)), int(qs.get("offset", 0))))
 
     # ---------- attendance devices (ZKTeco ADMS style push) ----------
     def device_push(self, method, path, qs, c):

@@ -60,6 +60,19 @@ TABLES = {
  "loan_payments": "id INTEGER PRIMARY KEY, loan_id INTEGER, month TEXT, amount REAL, created TEXT, UNIQUE(loan_id, month)",
  "devices": "id INTEGER PRIMARY KEY, sn TEXT UNIQUE, name TEXT, company TEXT, status TEXT DEFAULT 'Pending', last_seen TEXT, last_ip TEXT, created TEXT",
  "punches": "id INTEGER PRIMARY KEY, sn TEXT, pin TEXT, at TEXT, state TEXT, employee_id INTEGER, created TEXT, UNIQUE(sn, pin, at)",
+ "goals": "id INTEGER PRIMARY KEY, employee_id INTEGER, title TEXT, target REAL, current REAL DEFAULT 0, unit TEXT, due TEXT, note TEXT, status TEXT DEFAULT 'Open', created_by TEXT, created TEXT, updated TEXT, deleted_at TEXT",
+ "kudos": "id INTEGER PRIMARY KEY, from_id INTEGER, to_id INTEGER, message TEXT, created TEXT, deleted_at TEXT",
+ "feedback": "id INTEGER PRIMARY KEY, employee_id INTEGER, reviewer_id INTEGER, due TEXT, rating INTEGER, strengths TEXT, improve TEXT, status TEXT DEFAULT 'Asked', created TEXT, given TEXT",
+ "pulse_surveys": "id INTEGER PRIMARY KEY, question TEXT, status TEXT DEFAULT 'Open', created_by TEXT, created TEXT",
+ "pulse_voters": "survey_id INTEGER, employee_id INTEGER, PRIMARY KEY(survey_id, employee_id)",
+ "pulse_answers": "id INTEGER PRIMARY KEY, survey_id INTEGER, score INTEGER, comment TEXT",
+ "skills": "id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE UNIQUE, aliases TEXT",
+ "employee_skills": "employee_id INTEGER, skill TEXT, level INTEGER, PRIMARY KEY(employee_id, skill)",
+ "job_interest": "job_id INTEGER, employee_id INTEGER, note TEXT, created TEXT, PRIMARY KEY(job_id, employee_id)",
+ "policies": "id INTEGER PRIMARY KEY, title TEXT, body TEXT, sha256 TEXT, created_by TEXT, created TEXT, deleted_at TEXT",
+ "policy_acks": "policy_id INTEGER, employee_id INTEGER, sha256 TEXT, at TEXT, PRIMARY KEY(policy_id, employee_id)",
+ "people_tasks": "id INTEGER PRIMARY KEY, employee_id INTEGER, phase TEXT, owner TEXT, title TEXT, created TEXT, done_at TEXT, done_by TEXT",
+ "shift_rotations": "id INTEGER PRIMARY KEY, name TEXT, start_date TEXT, days_each INTEGER, shift_ids TEXT",
  "employee_transfers": "id INTEGER PRIMARY KEY, employee_id INTEGER, from_company TEXT, from_department TEXT, from_designation TEXT, to_company TEXT, to_department TEXT, to_designation TEXT, effective_date TEXT, reason TEXT, approver TEXT, created TEXT",
 }
 # columns added after v0.1.0 — migrated in place for existing databases
@@ -87,7 +100,8 @@ EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": 
                  "panelists": {"deleted_at": "TEXT"},
                  "departments": {"deleted_at": "TEXT"},
                  "jobs": {"deleted_at": "TEXT"},
-                 "employees": {"user_id":"INTEGER","status":"TEXT DEFAULT 'Active'","phone":"TEXT","bank":"TEXT","emergency":"TEXT","deductions":"REAL DEFAULT 0","shift_id":"INTEGER","weekly_off":"TEXT DEFAULT 'Friday'","dob":"TEXT","probation_end":"TEXT","contract_end":"TEXT","deleted_at":"TEXT","bank_name":"TEXT","bank_account":"TEXT","bank_branch":"TEXT","bank_routing":"TEXT","wallet_provider":"TEXT","wallet_number":"TEXT","tax_category":"TEXT DEFAULT 'general'","device_pin":"TEXT"},
+                 "attendance_corrections": {"client_id": "TEXT"},
+                 "employees": {"user_id":"INTEGER","rotation_id":"INTEGER","status":"TEXT DEFAULT 'Active'","phone":"TEXT","bank":"TEXT","emergency":"TEXT","deductions":"REAL DEFAULT 0","shift_id":"INTEGER","weekly_off":"TEXT DEFAULT 'Friday'","dob":"TEXT","probation_end":"TEXT","contract_end":"TEXT","deleted_at":"TEXT","bank_name":"TEXT","bank_account":"TEXT","bank_branch":"TEXT","bank_routing":"TEXT","wallet_provider":"TEXT","wallet_number":"TEXT","tax_category":"TEXT DEFAULT 'general'","device_pin":"TEXT"},
                  "attendance": {"status":"TEXT DEFAULT 'Present'","source":"TEXT DEFAULT 'manual'","late_min":"INTEGER DEFAULT 0","overtime_min":"INTEGER DEFAULT 0","early_leave_min":"INTEGER DEFAULT 0","flags":"TEXT","lat":"REAL","lng":"REAL","geofence_ok":"INTEGER"},
                  "notices": {"target_company":"TEXT","target_department":"TEXT","deleted_at":"TEXT"}}
 
