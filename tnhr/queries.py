@@ -1,0 +1,119 @@
+"""Read models shared by the public, guest and exam endpoints."""
+from __future__ import annotations
+import json, time
+
+from .core import *  # noqa: F401,F403 - shared domain helpers
+from .storage import rows, one
+
+def find_application_by_code_mobile(c, code, mobile):
+    """Guest identity = Application Code + the mobile on the application/profile."""
+    r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
+                  " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"
+                  " WHERE UPPER(a.app_id)=UPPER(?)", ((code or "").strip(),)).fetchone()
+    if not r: return None
+    a = dict(r); cv = json.loads(a.get("cv") or "{}"); prof = json.loads(a.get("profile") or "{}")
+    known = {normalize_mobile(cv.get("phone", "")), normalize_mobile(prof.get("phone", ""))}
+    return a if normalize_mobile(mobile) and normalize_mobile(mobile) in known else None
+
+def guest_payload(c, a):
+    cv = json.loads(a.get("cv_snapshot") or a.get("cv") or "{}")
+    chk = c.execute("SELECT * FROM checkins WHERE application_id=?", (a["id"],)).fetchone()
+    user = c.execute("SELECT master_cv FROM users WHERE id=?", (a["user_id"],)).fetchone()
+    master_cv = json.loads((user["master_cv"] if user else None) or "{}") or cv
+    my_apps = rows(c, "SELECT a.app_id, a.status, a.roll, a.exam_at, a.created, a.cv_locked,"
+                      " j.title job_title, j.company FROM applications a JOIN jobs j ON j.id=a.job_id"
+                      " WHERE a.user_id=? ORDER BY a.id DESC", (a["user_id"],))
+    circulars = filter_jobs(rows(c, "SELECT * FROM jobs ORDER BY id DESC"))
+    return {"app_id": a["app_id"], "candidate": a["candidate"], "job_title": a["job_title"],
+            "company": a["company"], "department": a["department"], "status": a["status"],
+            "roll": a.get("roll"), "exam_at": a.get("exam_at"), "created": a.get("created"),
+            "pipeline": PIPELINE,
+            "profile_strength": profile_strength({**master_cv, "email": a["email"]}),
+            "checkin": dict(chk) if chk else None, "admit_cards": admit_cards_for(c, a),
+            "notices": rows(c, "SELECT * FROM notices ORDER BY id DESC LIMIT 10"),
+            "profile_header": {"name": a["candidate"], "photo": master_cv.get("photo", ""),
+                               "account_type": "Guest Candidate Account", "login_email": a["email"],
+                               "conversion_note": "On employment confirmation your Guest credentials "
+                               "automatically convert to a Regular Employee Hub login, with a password "
+                               "change option."},
+            "tabs": {"applications": {"label": "My Applications & Shortlisting", "count": len(my_apps),
+                                      "items": my_apps},
+                     "circulars": {"label": "Upcoming & Open Circulars", "count": len(circulars),
+                                   "items": circulars},
+                     "master_cv": {"label": "My Master CV (For Future Posts)", "cv": master_cv,
+                                   "sections": CV_SECTIONS}},
+            "cv_snapshot": cv, "cv_locked": True,
+            "cv_lock_note": "Submitted post CV is permanently locked (snapshot per application) and "
+                            "cannot be edited after submission. Master CV edits apply to future posts only.",
+            "live_updates": "Live updates: shortlisting, exam and viva notices are dispatched to your "
+                            "email + SMS and appear here on Refresh Status."}
+
+def written_status(c, a):
+    out = []
+    for t in rows(c, "SELECT t.*, e.title exam FROM attempts t JOIN exams e ON e.id=t.exam_id"
+                     " WHERE t.user_id=? ORDER BY t.id DESC", (a["user_id"],)):
+        marks, remarks = t.get("written_marks"), t.get("remarks")
+        if marks is None:
+            em = c.execute("SELECT marks, remarks FROM examiner_marks WHERE attempt_id=? ORDER BY id DESC",
+                           (t["id"],)).fetchone()
+            if em: marks, remarks = em["marks"], em["remarks"]
+        exam_row = c.execute("SELECT selection_only FROM exams WHERE id=?", (t["exam_id"],)).fetchone()
+        sel_only = bool(exam_row["selection_only"]) if exam_row and exam_row["selection_only"] is not None else True
+        entry = {"exam": t["exam"], "status": "Evaluated" if marks is not None else
+                 ("Submitted — awaiting evaluation" if t["status"] == "Submitted" else t["status"]),
+                 "submitted": t.get("submitted"), "selection_only": sel_only,
+                 "selection": selection_status(a["status"], sel_only)}
+        if not sel_only:  # marks are confidential in selection-only mode
+            entry.update({"mcq_score": t.get("mcq_score"), "mcq_total": t.get("mcq_total"),
+                          "written_marks": marks, "remarks": remarks})
+        out.append(entry)
+    return out
+
+def exam_window_payload(c, e):
+    questions = json.loads(e.get("questions") or "[]")
+    win = exam_window_state(e.get("starts_at"), e["duration_min"], revised=bool(e.get("revised")))
+    job = c.execute("SELECT title, company FROM jobs WHERE id=?", (e["job_id"],)).fetchone() if e.get("job_id") else None
+    return {"id": e["id"], "title": e["title"], "job_id": e.get("job_id"),
+            "job_title": job["title"] if job else None,
+            "company": e.get("company") or (job["company"] if job else None),
+            "duration_min": e["duration_min"], "set_name": e.get("set_name"), "status": e["status"],
+            "venue": e.get("venue") or "True North Online Assessment Portal",
+            "sections": exam_sections(questions), **win,
+            "instructions": EXAM_INSTRUCTIONS}
+
+def admit_cards_for(c, a):
+    done = c.execute("SELECT COUNT(*) FROM attempts WHERE user_id=? AND status='Submitted'",
+                     (a["user_id"],)).fetchone()[0] > 0
+    return sequential_admit_cards(a["status"], a.get("roll"), a.get("exam_at"), mcq_done=done)
+
+def find_application_by_roll_mobile(c, roll, mobile):
+    r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
+                  " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"
+                  " WHERE UPPER(a.roll)=UPPER(?)", ((roll or "").strip(),)).fetchone()
+    if not r: return None
+    a = dict(r); cv = json.loads(a.get("cv") or "{}"); prof = json.loads(a.get("profile") or "{}")
+    known = {normalize_mobile(cv.get("phone", "")), normalize_mobile(prof.get("phone", ""))}
+    return a if normalize_mobile(mobile) and normalize_mobile(mobile) in known else None
+
+def entry_session(c, token):
+    if not token: return None
+    r = c.execute("SELECT * FROM exam_entry_sessions WHERE token=?", (token,)).fetchone()
+    return dict(r) if r else None
+
+def waiting_payload(c, sess):
+    exam = dict(c.execute("SELECT * FROM exams WHERE id=?", (sess["exam_id"],)).fetchone())
+    att = dict(c.execute("SELECT * FROM attempts WHERE id=?", (sess["attempt_id"],)).fetchone())
+    win = exam_window_state(exam.get("starts_at"), exam["duration_min"], revised=bool(exam.get("revised")))
+    state = att.get("state") or "live"
+    if state == "waiting" and win["state"] == "Live":
+        state = attempt_transition(state, "unlock") or state
+        c.execute("UPDATE attempts SET state=?, started=? WHERE id=?",
+                  (state, parse_dt(exam.get("starts_at")) or time.time(), att["id"]))
+        c.execute("UPDATE checkins SET state='live' WHERE id=?", (sess["checkin_id"],)); c.commit()
+    return {"attempt_id": att["id"], "attempt_state": state, "window": exam_window_payload(c, exam),
+            "paper_unlocked": state == "live", "leave_count": att.get("leave_count") or 0,
+            "instructions": EXAM_INSTRUCTIONS}
+
+def public_user(u):
+    return {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"],
+            "profile": json.loads(u.get("profile") or "{}")}
