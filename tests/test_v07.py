@@ -551,6 +551,20 @@ class WorkspaceTests(Live):
         self.assertEqual(ask("can you translate this")["intent"], "help"); d = ask("publish notice: Office closes at 3 PM"); self.assertEqual(d["action"]["text"], "Office closes at 3 PM")
         self.assertFalse(ask("approve leave")["needs_confirmation"]); self.assertEqual(ask("অনুপস্থিত কে")["intent"], "absent")
 
+    def test_roster_rows_carry_the_employee_id(self):
+        r = self.call("/api/staff/attendance", token=self.tok("hr"))[1]; people = r.get("roster") or r.get("employees")
+        self.assertTrue(people); self.assertTrue(all(p["employee_id"] for p in people))
+
+    def test_results_can_be_published_and_hidden_again(self):
+        for want in (True, False):
+            self.assertEqual(self.call("/api/staff/exams/1/publish-results", "POST", {"published": want}, self.tok("hr"))[1]["results_published"], want)
+            self.assertEqual(bool(self.sql("SELECT results_published v FROM exams WHERE id=1")[0]["v"]), want)
+
+    def test_examiner_total_from_the_browser_is_ignored(self):
+        s, d = self.call("/api/staff/examiner-payments/approve", "POST", {"code": "EXAMINER-001", "copies": 999, "total": 999999, "month": "2027-01"}, self.tok("hradmin"))
+        self.assertEqual(s, 200); self.assertEqual(d["settlement"]["copies"], 0); self.assertEqual(d["settlement"]["total"], 0)
+        self.assertEqual(self.call("/api/staff/examiner-payments/approve", "POST", {"code": "NOBODY"}, self.tok("hradmin"))[0], 404)
+
 
 class UpgradeTests(unittest.TestCase):
     def test_old_database_is_migrated_without_losing_rows(self):

@@ -42,7 +42,7 @@ def admit_card_print(name, roll, app_id, post, company, schedule, venue, duratio
 <tr><th>Candidate Name</th><td>{name}</td></tr><tr><th>Exam Roll ID</th><td>{roll}</td></tr>
 <tr><th>Application Code</th><td>{app_id}</td></tr><tr><th>Post</th><td>{post}</td></tr>
 <tr><th>Company</th><td>{company_h}</td></tr></table></div>
-<div><div class="photo">Candidate Photo</div><div class="qr" style="margin-top:10px">QR / Barcode<br>verification area</div></div></div>
+<div><div class="photo">Candidate Photo</div><div class="qr" data-qr="{roll} | {app_id}">QR / Barcode</div></div></div>
 <table><tr><th>Exam Schedule</th><th>Venue</th><th>Duration</th><th>Full Marks</th></tr>
 <tr><td>{schedule}</td><td>{venue}</td><td>{duration}</td><td>{marks}</td></tr></table>
 <h3 style="font-family:Arial">Instructions</h3><ol style="font-family:Arial;font-size:13px">

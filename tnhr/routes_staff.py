@@ -167,7 +167,7 @@ class StaffRoutes(Insights):
                 <tr><th>Name</th><td>{esc(e['name'])}</td></tr><tr><th>Designation</th><td>{esc(e['designation'])}</td></tr>
                 <tr><th>Department</th><td>{esc(e['department'])}</td></tr><tr><th>Company</th><td>{esc(e['company'])}</td></tr>
                 <tr><th>Employee ID</th><td>TN-EMP-{e['id']:04d}</td></tr><tr><th>Joined</th><td>{esc(e['joined'])}</td></tr></table></div>
-                <div class="qr">QR verification</div>"""
+                <div class="qr" data-qr="TN-EMP-{e['id']:04d}">QR</div>"""
                 self.send_text(print_doc("Employee ID Card", f"TN-EMP-{e['id']:04d}", body, e["company"])); return True
             if method in ("PUT","POST"):
                 if not HR: return J({"error":"HR only"},403)
@@ -180,7 +180,7 @@ class StaffRoutes(Insights):
         if path == "/api/staff/attendance" and method == "GET":
             day = check_date(qs.get("date")) or today
             only = dept if role == "Dept Head" else None
-            roster = rows(c,"SELECT a.*,e.id employee_id,e.name,e.department FROM employees e LEFT JOIN attendance a ON a.employee_id=e.id AND a.day=? WHERE COALESCE(e.status,'Active')='Active' AND e.deleted_at IS NULL AND (? IS NULL OR e.department=?) ORDER BY e.name",(day,only,only))
+            roster = rows(c,"SELECT e.id employee_id,e.name,e.department,a.day,a.check_in,a.check_out,a.status,a.source,a.late_min,a.overtime_min,a.early_leave_min,a.flags,a.geofence_ok FROM employees e LEFT JOIN attendance a ON a.employee_id=e.id AND a.day=? WHERE COALESCE(e.status,'Active')='Active' AND e.deleted_at IS NULL AND (? IS NULL OR e.department=?) ORDER BY e.name",(day,only,only))
             leave = {r["employee_id"]: r["kind"] for r in rows(c,"SELECT employee_id,kind FROM leaves WHERE status='Approved' AND start<=? AND end>=?",(day,day))}
             for r in roster: r["on_leave"] = leave.get(r["employee_id"])
             return J({"date":day,"roster":roster,"holiday":self.holidays(c).get(day),
@@ -420,8 +420,9 @@ class StaffRoutes(Insights):
                 audit(c,u["email"],"exam.hall_pin_rotate",m.group(1)); c.commit()
                 return J({"hall_pin":pin,"note":"Shown once — share with candidates via HR channel."})
             if m.group(2)=="publish-results":
-                c.execute("UPDATE exams SET results_published=1 WHERE id=?",(m.group(1),)); audit(c,u["email"],"exam.publish_results",m.group(1)); c.commit()
-                return J({"ok":True,"results_published":True})
+                on=1 if data.get("published",True) else 0
+                c.execute("UPDATE exams SET results_published=? WHERE id=?",(on,m.group(1))); audit(c,u["email"],"exam.publish_results",f"{m.group(1)}={on}"); c.commit()
+                return J({"ok":True,"results_published":bool(on)})
             val=1 if data.get("selection_only",True) else 0
             c.execute("UPDATE exams SET selection_only=? WHERE id=?",(val,m.group(1))); audit(c,u["email"],"exam.selection_only",f"{m.group(1)}={val}"); c.commit()
             return J({"ok":True,"selection_only":bool(val)})
@@ -455,9 +456,14 @@ class StaffRoutes(Insights):
                     flags.append({"attempt_id":att["attempt_id"],"marks":marks,"needs_third_examiner":True})
             return J({"rate_per_copy":rate,"settlements":out,"divergence_flags":flags})
         if path == "/api/staff/examiner-payments/approve" and method=="POST":
+            ex=one(c,"SELECT * FROM examiners WHERE code=?",(data["code"],)) if data.get("code") else None
+            if data.get("code") and not ex: return J({"error":"Examiner not found"},404)
+            # the server counts the copies; a total sent by the browser is never trusted
+            copies=one(c,"SELECT COUNT(*) n FROM examiner_marks WHERE (? IS NULL OR examiner_id=?)",(ex["id"] if ex else None,ex["id"] if ex else None))["n"]
+            record={"month":check_month(data["month"]) if data.get("month") else today[:7],"code":ex["code"] if ex else "all",**examiner_payment(copies,float(get_setting(c,"examiner_rate_per_copy",50))),"approved_by":u["email"]}
             cur=c.execute("INSERT INTO hr_records(kind,title,data,status,created) VALUES('examiner_settlement',?,?,?,?)",
-                          (f"Examiner settlement {data.get('month',today[:7])}",json.dumps(data),"Approved",datetime.now().isoformat(timespec="seconds")))
-            audit(c,u["email"],"examiner.settlement.approve",str(data)); c.commit(); return J({"id":cur.lastrowid,"status":"Approved"})
+                          (f"Examiner settlement {record['month']}: {ex['name'] if ex else 'all examiners'}",json.dumps(record),"Approved",datetime.now().isoformat(timespec="seconds")))
+            audit(c,u["email"],"examiner.settlement.approve",json.dumps(record)); c.commit(); return J({"id":cur.lastrowid,"status":"Approved","settlement":record})
         # ----- onboarding / notices -----
         if path == "/api/staff/onboarding":
             out=[]
