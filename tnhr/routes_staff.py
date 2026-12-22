@@ -48,7 +48,7 @@ class StaffRoutes(Insights):
             self.send_text(print_doc(title, f"JOB-{j['id']:04d}",
                 f"<p><b>{j['company']}</b> · {j['department']} · {j['location']} · {j['type']}</p>"
                 f"<p>Vacancy: {j['vacancy']} · Deadline: {j['deadline']}</p><p>{j['description']}</p>"
-                f"<p><b>Requirements:</b> {j['requirements']}</p><p><a href='/#job-{j["id"]}'>Open this job and apply</a></p>"))
+                f"<p><b>Requirements:</b> {j['requirements']}</p><p><a href='/#job-{j['id']}'>Open this job and apply</a></p>"))
             return True
         if path == "/api/cron/run-due" and method == "POST":
             secret = os.environ.get("TNHR_CRON_SECRET", "")

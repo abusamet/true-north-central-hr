@@ -311,7 +311,7 @@ aside svg.i{width:18px;height:18px}
  .orbit.paused *{animation-play-state:paused!important}
  .motion .tilt:hover{box-shadow:var(--lift)}
  .motion .tilt.live{transition:box-shadow .2s;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateZ(6px)}
- .motion .tilt.live .ic{transform:translateZ(46px)}.motion .tilt.live h3{transform:translateZ(28px)}.motion .tilt.live .go{transform:translateZ(34px)}
+ .motion .tilt.live .ic{transform:translateZ(16px)}.motion .tilt.live h3{transform:translateZ(10px)}.motion .tilt.live .go{transform:translateZ(12px)}
  .portal-card :is(.ic,h3,.go){transition:transform .2s var(--ease)}
  @supports (animation-timeline:scroll()){body>header::after{content:"";position:absolute;inset:auto 0 -2px;height:2px;background:var(--gold);transform-origin:left;animation:bar linear both;animation-timeline:scroll()}}
  ::view-transition-old(root){animation:fade .15s ease-out reverse both}::view-transition-new(root){animation:page .24s var(--ease) both}
