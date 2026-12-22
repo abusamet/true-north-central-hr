@@ -209,13 +209,13 @@ def selection_status(status: str, selection_only: bool = True, marks: dict | Non
     return out
 
 def google_oauth_config() -> dict:
-    cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-    return {"configured": bool(cid), "provider": "google",
-            "note": ("Google sign-in is configured; credential verification runs through the OAuth adapter."
-                     if cid else
-                     "Google sign-in is not configured on this deployment. Set GOOGLE_CLIENT_ID "
-                     "(and GOOGLE_CLIENT_SECRET) in the environment and register the redirect URI in "
-                     "Google Cloud Console to enable it. Manual sign-in below works without it.")}
+    """Google sign-in works only with the owner's own client ID, secret and public address."""
+    need = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TNHR_PUBLIC_URL")
+    missing = [k for k in need if not os.environ.get(k, "").strip()]
+    return {"configured": not missing, "provider": "google", "missing": missing,
+            "note": ("Google sign-in is set up. It works for people who already have an account here." if not missing else
+                     "Google sign-in is not configured on this deployment. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and "
+                     "TNHR_PUBLIC_URL, and register the redirect address in Google Cloud Console. Password sign-in works without it.")}
 
 def verify_hall_pin(pin: str, stored_hash: str | None) -> bool:
     if not stored_hash: return False
@@ -342,10 +342,13 @@ def table_html(recs, fields):
     if not recs: return "<p>No records.</p>"
     return "<table><tr>"+"".join(f"<th>{esc(f)}</th>" for f in fields)+"</tr>"+"".join(
         "<tr>"+"".join(f"<td>{esc(r.get(f,''))}</td>" for f in fields)+"</tr>" for r in recs)+"</table>"
+def csv_safe(v):
+    """Stop spreadsheet formula injection: text that starts like a formula gets a leading apostrophe."""
+    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
 def to_csv(rows: list[dict], fields: list[str]) -> str:
     buf = io.StringIO(); w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     w.writeheader()
-    for r in rows: w.writerow(r)
+    for r in rows: w.writerow({k: csv_safe(v) for k, v in r.items()})
     return buf.getvalue()
 
 
@@ -355,7 +358,7 @@ STAFF_PERMISSIONS = {
     "HR Admin": ["dashboard","employees","attendance","leave","payroll","pipeline","exams","viva","onboarding","notices","reports","settings","hrms","automation","self"],
     "HR": ["dashboard","employees","attendance","leave","payroll","pipeline","exams","viva","onboarding","notices","reports","settings","hrms","automation","self"],
     "Dept Head": ["dashboard","employees","attendance","leave","pipeline","notices","reports","hrms","self"],
-    "Finance": ["dashboard","payroll","reports","notices","self"],
+    "Finance": ["dashboard","payroll","reports","notices","self"],  # plus expense/loan records, see hrms routes
     "Employee": ["dashboard","notices","self"],
 }
 def can_access(role: str, module: str) -> bool:
@@ -382,6 +385,10 @@ def _mins(t):
     p = str(t).split(":"); return int(p[0])*60 + int(p[1])
 def attendance_flags(check_in, check_out, shift_start="09:00", shift_end="18:00", grace_min=15) -> dict:
     ci, co, ss, se = _mins(check_in), _mins(check_out), _mins(shift_start), _mins(shift_end)
+    if se <= ss:  # night shift crosses midnight
+        se += 1440
+        if ci is not None and ci < ss - 720: ci += 1440
+        if co is not None and co < ss: co += 1440
     late = max(0, ci - ss - grace_min) if ci is not None else 0
     early = max(0, se - co) if co is not None else 0
     overtime = max(0, co - se) if co is not None else 0
@@ -391,7 +398,8 @@ def attendance_flags(check_in, check_out, shift_start="09:00", shift_end="18:00"
 def is_weekly_off(day: str, weekly_off: str = "Friday") -> bool:
     try: return date.fromisoformat(day).strftime("%A") == weekly_off
     except Exception: return False
-LEAVE_ENTITLEMENT = {"Casual": 10, "Sick": 14, "Annual": 15, "Earned": 15}
+LEAVE_ENTITLEMENT = {"Casual": 10, "Sick": 14, "Annual": 15, "Earned": 15, "Maternity": 120}
+LEAVE_KINDS = ("Casual", "Sick", "Annual", "Maternity", "Unpaid")
 def leave_balance(kind: str, used: int, accrued_extra: int = 0) -> dict:
     total = LEAVE_ENTITLEMENT.get(kind, 10) + accrued_extra
     return {"kind": kind, "entitlement": total, "used": used, "remaining": max(0, total-used)}
@@ -416,13 +424,17 @@ def expiry_alert_level(days_left: int):
 
 
 # ---------- research + improvement helpers ----------
+_MATCH_STOP = frozenset("and the for with from years year experience related strong good preferred basics required "
+                        "must have minimum any other our your who are will able should".split())
 def match_score(cv: dict, job: dict) -> dict:
-    text = " ".join(str(cv.get(k,"")) for k in ("skills","education","experience","designation","training")).lower()
+    text = set(re.findall(r"[a-z]{3,}", " ".join(str(cv.get(k,"")) for k in
+        ("skills","education","experience","designation","training","career_objective")).lower()))
     req = (str(job.get("requirements","")) + " " + str(job.get("title",""))).lower()
-    words = [w for w in re.findall(r"[a-z]{3,}", req) if w not in ("and","the","for","with","years","experience","related")]
+    words = [w for w in re.findall(r"[a-z]{3,}", req) if w not in _MATCH_STOP]
     uniq = sorted(set(words)); hit = [w for w in uniq if w in text]
     score = round(100*len(hit)/len(uniq)) if uniq else 0
     return {"score": score, "matched": hit, "missing": [w for w in uniq if w not in hit],
+            "matched_count": len(hit), "total": len(uniq),
             "note": "HR-assist only — never auto-rejects a candidate."}
 def duplicate_application(existing: list, email: str, mobile: str, nid: str = "") -> dict:
     reasons = []

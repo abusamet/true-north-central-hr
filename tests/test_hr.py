@@ -4,6 +4,26 @@ os.environ["TNHR_DB"] = os.path.join(tempfile.mkdtemp(), "test.sqlite3")
 import app
 from http.server import ThreadingHTTPServer
 
+DEMO_PIN = "TN-HALL-2026"
+_serial = iter(range(1000, 9999))
+
+def new_candidate_in_exam(t):
+    """Fresh candidate with an issued roll and a live exam for the same post. Returns (token, app row, exam id, phone)."""
+    n = next(_serial); phone = f"0171{n:07d}"
+    s, d = t.call("/api/auth/register", "POST", {"name": f"Exam Cand {n}", "email": f"exam{n}@example.com", "password": "Test@12345"}); tok = d["token"]
+    s, d = t.call("/api/apply", "POST", {"job_id": 1, "cv": {"phone": phone}}, tok); app_id = d["app_id"]
+    hr = t.login("hr@truenorthdigital.tech", "Hr@12345")
+    row = next(a for a in t.call("/api/admin/applications", token=hr)[1] if a["app_id"] == app_id)
+    t.call("/api/admin/applications/status", "POST", {"ids": [row["id"]], "status": "Exam"}, hr)
+    exam = t.call("/api/exams", "POST", {"title": f"Live test {n}", "job_id": 1, "duration_min": 30, "status": "Published",
+        "starts_at": time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() - 120)), "hall_pin": DEMO_PIN, "questions": [
+        {"type": "mcq", "q": "One?", "options": ["A", "B"], "answer": "A", "marks": 5}, {"type": "mcq", "q": "Two?", "options": ["A", "B"], "answer": "B", "marks": 5},
+        {"type": "mcq", "q": "Three?", "options": ["A", "B"], "answer": "A", "marks": 5}, {"type": "written", "q": "Write.", "marks": 10}]}, hr)[1]
+    return tok, row, exam["id"], phone
+
+GOOD_ANSWERS = {"0": "A", "1": "B", "2": "A", "3": "Better updates."}
+ENTRY = {"hall_pin": DEMO_PIN, "declaration": True}
+
 class PureTests(unittest.TestCase):
     def test_hash_roundtrip(self):
         h = app.hash_password("Secret@123"); self.assertTrue(app.verify_password("Secret@123", h))
@@ -139,17 +159,19 @@ class ApiTests(unittest.TestCase):
             s,apps=self.call("/api/admin/applications?status=Exam",token=t)
             self.assertTrue(any(a["roll"] for a in apps))
     def test_exam_flow(self):
-        t=self.login("candidate@example.com","Candidate@123")
-        s,d=self.call("/api/exams/1/start","POST",{},t); self.assertEqual(s,200)
+        t,row,eid,_=new_candidate_in_exam(self)
+        s,d=self.call(f"/api/exams/{eid}/start","POST",ENTRY,t); self.assertEqual(s,200)
         self.assertNotIn("answer",d["questions"][0])
-        answers={"0":"Admit card","1":"Key Performance Indicator","2":"Contact and reschedule once","3":"Better updates."}
-        s,d=self.call("/api/exams/1/submit","POST",{"attempt_id":d["attempt_id"],"answers":answers,"tab_switches":2},t)
-        self.assertEqual(d["mcq_score"],15.0)
+        s,r=self.call(f"/api/exams/{eid}/submit","POST",{"attempt_id":d["attempt_id"],"answers":GOOD_ANSWERS},t)
+        self.assertEqual(s,200); self.assertNotIn("mcq_score",r)  # marks stay confidential
+        hr=self.login("hr@truenorthdigital.tech","Hr@12345")
+        att=[a for a in self.call("/api/admin/attempts",token=hr)[1] if a["id"]==d["attempt_id"]][0]
+        self.assertEqual(att["mcq_score"],15.0)
     def test_exam_double_submit(self):
-        t=self.login("candidate@example.com","Candidate@123")
-        s,d=self.call("/api/exams/1/start","POST",{},t); aid=d["attempt_id"]
-        self.call("/api/exams/1/submit","POST",{"attempt_id":aid,"answers":{}},t)
-        s,d=self.call("/api/exams/1/submit","POST",{"attempt_id":aid,"answers":{}},t); self.assertEqual(s,409)
+        t,row,eid,_=new_candidate_in_exam(self)
+        s,d=self.call(f"/api/exams/{eid}/start","POST",ENTRY,t); aid=d["attempt_id"]
+        self.call(f"/api/exams/{eid}/submit","POST",{"attempt_id":aid,"answers":{}},t)
+        s,d=self.call(f"/api/exams/{eid}/submit","POST",{"attempt_id":aid,"answers":{}},t); self.assertEqual(s,409)
     def test_written_marking(self):
         t=self.login("hr@truenorthdigital.tech","Hr@12345")
         s,atts=self.call("/api/admin/attempts",token=t)
@@ -171,16 +193,21 @@ class ApiTests(unittest.TestCase):
     def test_org(self):
         s,d=self.call("/api/org"); self.assertGreaterEqual(len(d["companies"]),3)
     def test_employees_and_payroll(self):
-        s,d=self.call("/api/employees"); self.assertGreaterEqual(len(d),3)
+        s,d=self.call("/api/employees"); self.assertEqual(s,401)
         t=self.login("hr@truenorthdigital.tech","Hr@12345")
+        s,d=self.call("/api/employees",token=t); self.assertGreaterEqual(len(d),3)
         s,d=self.call("/api/payroll",token=t); self.assertIn("net",d[0]["pay"])
     def test_attendance(self):
-        s,d=self.call("/api/attendance","POST",{"employee_id":1,"action":"in"}); self.assertEqual(s,200)
-        s,d=self.call("/api/attendance","POST",{"employee_id":1,"action":"out"}); self.assertEqual(s,200)
+        s,d=self.call("/api/attendance","POST",{"employee_id":1,"action":"in"}); self.assertEqual(s,401)
+        t=self.login("hr@truenorthdigital.tech","Hr@12345")
+        s,d=self.call("/api/attendance","POST",{"employee_id":1,"action":"in"},t); self.assertEqual(s,200)
+        s,d=self.call("/api/attendance","POST",{"employee_id":1,"action":"out"},t); self.assertEqual(s,200)
     def test_leave_flow(self):
         s,d=self.call("/api/leaves","POST",{"employee_id":1,"kind":"Casual","start":"2026-12-24","end":"2026-12-25","reason":"Family"})
-        self.assertEqual(d["days"],2)
+        self.assertEqual(s,401)
         t=self.login("hr@truenorthdigital.tech","Hr@12345")
+        s,d=self.call("/api/leaves","POST",{"employee_id":1,"kind":"Casual","start":"2026-12-24","end":"2026-12-25","reason":"Family"},t)
+        self.assertEqual(d["days"],2)
         s,d=self.call(f"/api/leaves/{d['id']}/approve","POST",{},t); self.assertEqual(s,200)
     def test_audit_log(self):
         t=self.login("hr@truenorthdigital.tech","Hr@12345")
@@ -274,11 +301,10 @@ class PortalApiTests(unittest.TestCase):
         s,d=self.call("/api/exam/checkin","POST",{"code":"TN-2026-0001","mobile":"01700000000","exam_id":1})
         self.assertTrue(d["already_checked_in"]); self.assertEqual(d["checked_at"],first)
     def test_written_status(self):
-        t=self.login("candidate@example.com","Candidate@123")
-        s,d=self.call("/api/exams/1/start","POST",{},t)
-        self.call("/api/exams/1/submit","POST",{"attempt_id":d["attempt_id"],
-            "answers":{"0":"Admit card","3":"Improve updates."}},t)
-        s,d=self.call("/api/guest/written-status","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        t,row,eid,phone=new_candidate_in_exam(self)
+        s,d=self.call(f"/api/exams/{eid}/start","POST",ENTRY,t)
+        self.call(f"/api/exams/{eid}/submit","POST",{"attempt_id":d["attempt_id"],"answers":GOOD_ANSWERS},t)
+        s,d=self.call("/api/guest/written-status","POST",{"code":row["app_id"],"mobile":phone})
         self.assertEqual(s,200); self.assertGreaterEqual(len(d["results"]),1)
     def test_panel_login_sessions_score(self):
         s,d=self.call("/api/panel/login","POST",{"code":"PANEL-001","passcode":"Panel@123"})
@@ -531,19 +557,17 @@ class ExamPortalApiTests(unittest.TestCase):
         s,d=self.call("/api/auth/login","POST",{"username":"newhire","password":"NewPass@123"})
         self.assertEqual(s,200); self.assertFalse(d["must_change_password"])
     def test_written_portal_gate_and_selection_only(self):
-        # ensure a submitted attempt exists for demo candidate
-        t=self.login("candidate@example.com","Candidate@123")
-        s,d=self.call("/api/exams/1/start","POST",{},t)
-        self.call("/api/exams/1/submit","POST",{"attempt_id":d["attempt_id"],
-            "answers":{"0":"Admit card","1":"Key Performance Indicator",
-                       "2":"Contact and reschedule once","3":"Improve."}},t)
-        s,d=self.call("/api/guest/written-portal","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        t,row,eid,phone=new_candidate_in_exam(self); who={"code":row["app_id"],"mobile":phone}
+        s,d=self.call("/api/guest/written-portal","POST",who); self.assertFalse(d["written_portal_unlocked"])
+        s,d=self.call(f"/api/exams/{eid}/start","POST",ENTRY,t)
+        self.call(f"/api/exams/{eid}/submit","POST",{"attempt_id":d["attempt_id"],"answers":GOOD_ANSWERS},t)
+        s,d=self.call("/api/guest/written-portal","POST",who)
         self.assertEqual(s,200); self.assertTrue(d["written_portal_unlocked"])
         self.assertNotIn("marks",d["selection"])  # selection-only default hides marks
-        s,d=self.call("/api/guest/selection-status","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        s,d=self.call("/api/guest/selection-status","POST",who)
         self.assertIn(d["selection"]["result"],["Selected","Under Review","Not Selected"])
         self.assertNotIn("marks",d["selection"])
-        s,d=self.call("/api/guest/written-status","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
+        s,d=self.call("/api/guest/written-status","POST",who)
         self.assertTrue(all("mcq_score" not in r for r in d["results"] if r["selection_only"]))
     def test_selection_mode_hr_can_show_marks(self):
         t=self.login("hr@truenorthdigital.tech","Hr@12345")
@@ -561,16 +585,17 @@ class ExamPortalApiTests(unittest.TestCase):
             self.assertIn(u,units)
         self.assertIn("Chairman",d["note"])
     def test_transfer_preserves_record_history(self):
-        self.call("/api/attendance","POST",{"employee_id":2,"action":"in"})
         t=self.login("hr@truenorthdigital.tech","Hr@12345")
-        s,before=self.call("/api/employees/2/history")
+        self.call("/api/attendance","POST",{"employee_id":2,"action":"in"},t)
+        s,_=self.call("/api/employees/2/history"); self.assertEqual(s,401)
+        s,before=self.call("/api/employees/2/history",token=t)
         s,d=self.call("/api/admin/employees/2/transfer","POST",
                       {"to_company":"True North Media","to_department":"Group Branding",
                        "to_designation":"Senior Developer","effective_date":"2027-01-01",
                        "reason":"Group posting"},t)
         self.assertEqual(s,200); self.assertEqual(d["employee_id"],2)
         self.assertEqual(d["approver"],"hr@truenorthdigital.tech")
-        s,after=self.call("/api/employees/2/history")
+        s,after=self.call("/api/employees/2/history",token=t)
         self.assertEqual(after["employee"]["id"],2)
         self.assertEqual(after["employee"]["company"],"True North Media")
         self.assertGreaterEqual(len(after["transfers"]),len(before["transfers"])+1)
@@ -617,7 +642,7 @@ class GuestMasterCvTests(unittest.TestCase):
         self.assertGreaterEqual(dash["tabs"]["applications"]["count"],1)
         self.assertGreaterEqual(dash["tabs"]["circulars"]["count"],5)
         self.assertEqual(len(dash["tabs"]["master_cv"]["sections"]),6)
-        self.assertIn("email + SMS",dash["live_updates"])
+        self.assertIn("Refresh Status",dash["live_updates"])
         self.assertTrue(dash["cv_locked"])
     def test_master_cv_save_does_not_change_snapshot(self):
         s,before=self.call("/api/guest/login","POST",{"code":"TN-2026-0001","mobile":"01700000000"})
@@ -860,6 +885,13 @@ class StaffV04ApiTests(unittest.TestCase):
         s,d=self.call("/api/staff/sessions",token=t); self.assertGreater(len(d),0)
         s,d=self.call("/api/staff/totp/enable","POST",{},t); secret=d["secret"]
         s,d=self.call("/api/staff/totp/verify","POST",{"code":app.totp_code(secret)},t); self.assertTrue(d["ok"])
+        # the second step is now required at both sign-in doors
+        for path in ("/api/auth/login","/api/auth/unified-login"):
+            who={"identifier":"admin@truenorthdigital.tech","password":"Admin@123"}
+            s,d=self.call(path,"POST",who); self.assertEqual(s,401); self.assertTrue(d["totp_required"])
+            s,d=self.call(path,"POST",{**who,"code":app.totp_code(secret)}); self.assertEqual(s,200); self.assertNotIn(secret,json.dumps(d))
+        s,d=self.call("/api/staff/totp/disable","POST",{"code":"000000"},t); self.assertEqual(s,403)
+        s,d=self.call("/api/staff/totp/disable","POST",{"code":app.totp_code(secret)},t); self.assertEqual(s,200)
     def test_public_pages_and_job_deeplink(self):
         for path in ("/faq","/privacy","/terms","/status","/manifest.webmanifest","/job/1"):
             s,d=self.call(path); self.assertEqual(s,200,path)
@@ -893,8 +925,8 @@ class AdminAiTests(unittest.TestCase):
     def test_ai_insights(self):
         s,d=self.call("/api/staff/ai/insights",token=self.hr()); self.assertIn("summary",d)
     def test_ai_action_confirmation_flow(self):
-        t=self.hr()
-        self.call("/api/staff/leaves","POST",{"employee_id":3,"kind":"Sick","start":"2026-12-29","end":"2026-12-29"},t)
+        t=self.hr(); day=f"2027-0{1+next(_serial)%9}-{10+next(_serial)%18}"
+        self.call("/api/staff/leaves","POST",{"employee_id":3,"kind":"Unpaid","start":day,"end":day},t)
         s,d=self.call("/api/staff/ai/chat","POST",{"message":"approve leave"},t)
         self.assertTrue(d["needs_confirmation"])
         s,d=self.call("/api/staff/ai/chat","POST",{"confirm":True,"action":d["action"]},t)

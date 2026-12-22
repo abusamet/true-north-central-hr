@@ -1,6 +1,7 @@
 """Read models shared by the public, guest and exam endpoints."""
 from __future__ import annotations
 import json, time
+from datetime import date
 
 from .core import *  # noqa: F401,F403 - shared domain helpers
 from .storage import rows, one
@@ -9,7 +10,7 @@ def find_application_by_code_mobile(c, code, mobile):
     """Guest identity = Application Code + the mobile on the application/profile."""
     r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
                   " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"
-                  " WHERE UPPER(a.app_id)=UPPER(?)", ((code or "").strip(),)).fetchone()
+                  " WHERE UPPER(a.app_id)=UPPER(?) AND a.deleted_at IS NULL", ((code or "").strip(),)).fetchone()
     if not r: return None
     a = dict(r); cv = json.loads(a.get("cv") or "{}"); prof = json.loads(a.get("profile") or "{}")
     known = {normalize_mobile(cv.get("phone", "")), normalize_mobile(prof.get("phone", ""))}
@@ -22,15 +23,17 @@ def guest_payload(c, a):
     master_cv = json.loads((user["master_cv"] if user else None) or "{}") or cv
     my_apps = rows(c, "SELECT a.app_id, a.status, a.roll, a.exam_at, a.created, a.cv_locked,"
                       " j.title job_title, j.company FROM applications a JOIN jobs j ON j.id=a.job_id"
-                      " WHERE a.user_id=? ORDER BY a.id DESC", (a["user_id"],))
-    circulars = filter_jobs(rows(c, "SELECT * FROM jobs ORDER BY id DESC"))
+                      " WHERE a.user_id=? AND a.deleted_at IS NULL ORDER BY a.id DESC", (a["user_id"],))
+    circulars = [j for j in filter_jobs(rows(c, "SELECT * FROM jobs WHERE deleted_at IS NULL ORDER BY id DESC"))
+                 if not j["deadline"] or j["deadline"] >= date.today().isoformat()]
     return {"app_id": a["app_id"], "candidate": a["candidate"], "job_title": a["job_title"],
             "company": a["company"], "department": a["department"], "status": a["status"],
             "roll": a.get("roll"), "exam_at": a.get("exam_at"), "created": a.get("created"),
             "pipeline": PIPELINE,
             "profile_strength": profile_strength({**master_cv, "email": a["email"]}),
             "checkin": dict(chk) if chk else None, "admit_cards": admit_cards_for(c, a),
-            "notices": rows(c, "SELECT * FROM notices ORDER BY id DESC LIMIT 10"),
+            "notices": rows(c, "SELECT id,title,body,created FROM notices WHERE deleted_at IS NULL AND COALESCE(audience,'All') IN ('All','Candidates')"
+                            " AND target_company IS NULL AND target_department IS NULL ORDER BY id DESC LIMIT 10"),
             "profile_header": {"name": a["candidate"], "photo": master_cv.get("photo", ""),
                                "account_type": "Guest Candidate Account", "login_email": a["email"],
                                "conversion_note": "On employment confirmation your Guest credentials "
@@ -45,18 +48,17 @@ def guest_payload(c, a):
             "cv_snapshot": cv, "cv_locked": True,
             "cv_lock_note": "Submitted post CV is permanently locked (snapshot per application) and "
                             "cannot be edited after submission. Master CV edits apply to future posts only.",
-            "live_updates": "Live updates: shortlisting, exam and viva notices are dispatched to your "
-                            "email + SMS and appear here on Refresh Status."}
+            "live_updates": "Live updates appear here on Refresh Status. HR may also send them to your email."}
 
 def written_status(c, a):
     out = []
     for t in rows(c, "SELECT t.*, e.title exam FROM attempts t JOIN exams e ON e.id=t.exam_id"
-                     " WHERE t.user_id=? ORDER BY t.id DESC", (a["user_id"],)):
+                     " WHERE t.application_id=? ORDER BY t.id DESC", (a["id"],)):
         marks, remarks = t.get("written_marks"), t.get("remarks")
         if marks is None:
-            em = c.execute("SELECT marks, remarks FROM examiner_marks WHERE attempt_id=? ORDER BY id DESC",
+            em = c.execute("SELECT AVG(marks) marks, MAX(remarks) remarks FROM examiner_marks WHERE attempt_id=?",
                            (t["id"],)).fetchone()
-            if em: marks, remarks = em["marks"], em["remarks"]
+            if em["marks"] is not None: marks, remarks = em["marks"], em["remarks"]
         exam_row = c.execute("SELECT selection_only FROM exams WHERE id=?", (t["exam_id"],)).fetchone()
         sel_only = bool(exam_row["selection_only"]) if exam_row and exam_row["selection_only"] is not None else True
         entry = {"exam": t["exam"], "status": "Evaluated" if marks is not None else
@@ -82,14 +84,14 @@ def exam_window_payload(c, e):
             "instructions": EXAM_INSTRUCTIONS}
 
 def admit_cards_for(c, a):
-    done = c.execute("SELECT COUNT(*) FROM attempts WHERE user_id=? AND status='Submitted'",
-                     (a["user_id"],)).fetchone()[0] > 0
+    done = c.execute("SELECT COUNT(*) FROM attempts WHERE application_id=? AND status='Submitted'",
+                     (a["id"],)).fetchone()[0] > 0
     return sequential_admit_cards(a["status"], a.get("roll"), a.get("exam_at"), mcq_done=done)
 
 def find_application_by_roll_mobile(c, roll, mobile):
     r = c.execute("SELECT a.*, j.title job_title, j.company, j.department, u.name candidate, u.email, u.profile"
                   " FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users u ON u.id=a.user_id"
-                  " WHERE UPPER(a.roll)=UPPER(?)", ((roll or "").strip(),)).fetchone()
+                  " WHERE UPPER(a.roll)=UPPER(?) AND a.deleted_at IS NULL", ((roll or "").strip(),)).fetchone()
     if not r: return None
     a = dict(r); cv = json.loads(a.get("cv") or "{}"); prof = json.loads(a.get("profile") or "{}")
     known = {normalize_mobile(cv.get("phone", "")), normalize_mobile(prof.get("phone", ""))}
@@ -97,7 +99,7 @@ def find_application_by_roll_mobile(c, roll, mobile):
 
 def entry_session(c, token):
     if not token: return None
-    r = c.execute("SELECT * FROM exam_entry_sessions WHERE token=?", (token,)).fetchone()
+    r = c.execute("SELECT * FROM exam_entry_sessions WHERE token=? AND created>=?", (token, time.time() - 86400)).fetchone()
     return dict(r) if r else None
 
 def waiting_payload(c, sess):
@@ -116,4 +118,6 @@ def waiting_payload(c, sess):
 
 def public_user(u):
     return {"id": u["id"], "name": u["name"], "email": u["email"], "role": u["role"],
-            "profile": json.loads(u.get("profile") or "{}")}
+            "department": u.get("department") or "", "username": u.get("username") or "",
+            "totp_enabled": bool(json.loads(u.get("profile") or "{}").get("totp_enabled")),
+            "profile": {k: v for k, v in json.loads(u.get("profile") or "{}").items() if not k.startswith("totp")}}

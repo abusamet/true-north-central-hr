@@ -1,17 +1,19 @@
 """SQLite schema, in-place migrations, demo seed and small query helpers."""
 from __future__ import annotations
-import json, os, sqlite3
+import json, os, secrets, sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .core import hash_password, make_application_id, make_roll
+from .payroll import PAYROLL_SETTINGS
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("TNHR_DB", ROOT / "data.sqlite3"))
 
 # ---------- storage ----------
 def db() -> sqlite3.Connection:
-    c = sqlite3.connect(DB_PATH); c.row_factory = sqlite3.Row
+    c = sqlite3.connect(DB_PATH, timeout=10); c.row_factory = sqlite3.Row
+    c.execute("PRAGMA synchronous=NORMAL")
     return c
 
 TABLES = {
@@ -54,12 +56,16 @@ TABLES = {
  "automation_rules": "id INTEGER PRIMARY KEY, trigger_name TEXT, action TEXT, enabled INTEGER DEFAULT 1, created TEXT",
  "ai_chats": "id INTEGER PRIMARY KEY, user_id INTEGER, question TEXT, answer TEXT, intent TEXT, created TEXT",
  "month_packs": "id INTEGER PRIMARY KEY, month TEXT UNIQUE, data TEXT, created TEXT, created_by TEXT",
+ "application_events": "id INTEGER PRIMARY KEY, application_id INTEGER, from_status TEXT, to_status TEXT, actor TEXT, reason TEXT, created TEXT",
+ "loan_payments": "id INTEGER PRIMARY KEY, loan_id INTEGER, month TEXT, amount REAL, created TEXT, UNIQUE(loan_id, month)",
+ "devices": "id INTEGER PRIMARY KEY, sn TEXT UNIQUE, name TEXT, company TEXT, status TEXT DEFAULT 'Pending', last_seen TEXT, last_ip TEXT, created TEXT",
+ "punches": "id INTEGER PRIMARY KEY, sn TEXT, pin TEXT, at TEXT, state TEXT, employee_id INTEGER, created TEXT, UNIQUE(sn, pin, at)",
  "employee_transfers": "id INTEGER PRIMARY KEY, employee_id INTEGER, from_company TEXT, from_department TEXT, from_designation TEXT, to_company TEXT, to_department TEXT, to_designation TEXT, effective_date TEXT, reason TEXT, approver TEXT, created TEXT",
 }
 # columns added after v0.1.0 — migrated in place for existing databases
 EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": "TEXT", "department": "TEXT",
                           "username": "TEXT", "must_change_password": "INTEGER DEFAULT 0", "master_cv": "TEXT DEFAULT '{}'",
-                          "mobile": "TEXT", "deleted_at": "TEXT"},
+                          "mobile": "TEXT", "deleted_at": "TEXT", "notifications_seen": "TEXT"},
                  "attempts": {"remarks": "TEXT", "application_id": "INTEGER",
                               "state": "TEXT DEFAULT 'live'", "leave_count": "INTEGER DEFAULT 0",
                               "auto_reason": "TEXT"},
@@ -75,17 +81,34 @@ EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": 
                  "automation_rules": {"deleted_at": "TEXT"},
                  "hr_records": {"deleted_at": "TEXT"},
                  "examiners": {"deleted_at": "TEXT"},
+                 "outbox": {"last_error": "TEXT"},
+                 "leaves": {"decided_by": "TEXT", "decided_at": "TEXT", "created": "TEXT"},
+                 "payroll_items": {"lines": "TEXT", "warnings": "TEXT", "paid_at": "TEXT", "paid_by": "TEXT"},
                  "panelists": {"deleted_at": "TEXT"},
                  "departments": {"deleted_at": "TEXT"},
                  "jobs": {"deleted_at": "TEXT"},
-                 "employees": {"user_id":"INTEGER","status":"TEXT DEFAULT 'Active'","phone":"TEXT","bank":"TEXT","emergency":"TEXT","deductions":"REAL DEFAULT 0","shift_id":"INTEGER","weekly_off":"TEXT DEFAULT 'Friday'","dob":"TEXT","probation_end":"TEXT","contract_end":"TEXT","deleted_at":"TEXT"},
+                 "employees": {"user_id":"INTEGER","status":"TEXT DEFAULT 'Active'","phone":"TEXT","bank":"TEXT","emergency":"TEXT","deductions":"REAL DEFAULT 0","shift_id":"INTEGER","weekly_off":"TEXT DEFAULT 'Friday'","dob":"TEXT","probation_end":"TEXT","contract_end":"TEXT","deleted_at":"TEXT","bank_name":"TEXT","bank_account":"TEXT","bank_branch":"TEXT","bank_routing":"TEXT","wallet_provider":"TEXT","wallet_number":"TEXT","tax_category":"TEXT DEFAULT 'general'","device_pin":"TEXT"},
                  "attendance": {"status":"TEXT DEFAULT 'Present'","source":"TEXT DEFAULT 'manual'","late_min":"INTEGER DEFAULT 0","overtime_min":"INTEGER DEFAULT 0","early_leave_min":"INTEGER DEFAULT 0","flags":"TEXT","lat":"REAL","lng":"REAL","geofence_ok":"INTEGER"},
                  "notices": {"target_company":"TEXT","target_department":"TEXT","deleted_at":"TEXT"}}
 
 DEFAULT_SETTINGS = {"shift_start":"09:00","shift_end":"18:00","grace_min":"15","weekly_off":"Friday",
  "exam_pass_percent":"40","selection_only":"1","office_lat":"23.8103","office_lng":"90.4125",
  "geofence_radius_m":"200","qr_secret":"tn-qr-demo-secret-change-me","absent_cutoff":"11:00",
- "auto_checkout_buffer_min":"60","leave_accrual_per_month":"1"}
+ "auto_checkout_buffer_min":"60","leave_accrual_per_month":"1","geo_clock_in":"1",
+ "examiner_rate_per_copy":"50","examiner_divergence_threshold":"20","device_allowed_ips":"","leave_accrual_extra":"0","leave_accrual_last":"",
+ "notify_hr_email":"hr@truenorthdigital.tech","notify_finance_email":"finance@truenorthdigital.tech", **PAYROLL_SETTINGS}
+
+# indexes for every column the app filters or joins on
+INDEXES = {
+ "ix_app_job": "applications(job_id)", "ix_app_user": "applications(user_id)", "ix_app_status": "applications(status)",
+ "ix_app_roll": "applications(roll)", "ix_att_day": "attendance(day, employee_id)", "ix_att_emp": "attendance(employee_id, day)",
+ "ix_attempt_app": "attempts(application_id, exam_id)", "ix_attempt_user": "attempts(user_id)",
+ "ix_leave_emp": "leaves(employee_id, status)", "ix_leave_status": "leaves(status)", "ix_hr_kind": "hr_records(kind, status)",
+ "ix_hr_emp": "hr_records(employee_id)", "ix_marks_attempt": "examiner_marks(attempt_id)", "ix_viva_app": "viva_sessions(application_id)",
+ "ix_proctor": "proctor_events(attempt_id)", "ix_outbox": "outbox(status)", "ix_events_app": "application_events(application_id)",
+ "ix_session_user": "sessions(user_id)", "ix_emp_user": "employees(user_id)", "ix_emp_pin": "employees(device_pin)",
+ "ix_offer_app": "offers(application_id)", "ix_auto_log": "automation_logs(created)",
+}
 AUTOMATION_JOBS = [
  ("auto-absent","Mark absent for no check-in after cutoff",1440),
  ("auto-checkout","Auto checkout at shift end + buffer (flagged)",60),
@@ -127,8 +150,17 @@ def rule_enabled(c,trigger,action):
     r=c.execute("SELECT enabled FROM automation_rules WHERE trigger_name=? AND action=?",(trigger,action)).fetchone()
     return bool(r and r[0])
 
+_READY: set[str] = set()
+
+def ensure_db() -> None:
+    """Create or migrate the database once per process (again only if the file disappears)."""
+    key = str(DB_PATH)
+    if key not in _READY or not DB_PATH.exists():
+        init_db()
+
 def init_db(seed: bool = True):
     c = db()
+    c.execute("PRAGMA journal_mode=WAL")
     for t, cols in TABLES.items():
         c.execute(f"CREATE TABLE IF NOT EXISTS {t} ({cols})")
     for t, cols in EXTRA_COLUMNS.items():
@@ -136,10 +168,15 @@ def init_db(seed: bool = True):
         for col, decl in cols.items():
             if col not in have:
                 c.execute(f"ALTER TABLE {t} ADD COLUMN {col} {decl}")
+    for name, target in INDEXES.items():
+        c.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {target}")
+    # per-installation QR secret: the old shipped default was public, so replace it
+    if (c.execute("SELECT v FROM settings WHERE k='qr_secret'").fetchone() or ["tn-qr-demo-secret-change-me"])[0] == "tn-qr-demo-secret-change-me":
+        c.execute("INSERT INTO settings(k,v) VALUES('qr_secret',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (secrets.token_hex(24),))
     c.commit(); ensure_defaults(c)
     if seed and c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         seed_data(c)
-    c.close()
+    c.close(); _READY.add(str(DB_PATH))
 
 def seed_data(c):
     now = datetime.now().isoformat(timespec="seconds")
@@ -214,6 +251,10 @@ def seed_data(c):
               " VALUES(?,?,?,?,?,?,?,?,?,?)",
               (make_application_id(1), 1, cand, "Exam", json.dumps(cv), json.dumps(cv), 1, make_roll(1),
                (datetime.now() + timedelta(hours=2)).isoformat(timespec="minutes"), now))
+    c.execute("INSERT INTO applications(app_id,job_id,user_id,status,cv,cv_snapshot,cv_locked,roll,exam_at,created)"
+              " VALUES(?,?,?,?,?,?,?,?,?,?)",
+              (make_application_id(2), 2, cand, "Exam", json.dumps(cv), json.dumps(cv), 1, make_roll(2),
+               (datetime.now() - timedelta(minutes=10)).isoformat(timespec="minutes"), now))
     c.execute("INSERT INTO notices(title,body,audience,created) VALUES(?,?,?,?)",
               ("Welcome to True North Central HR", "All recruitment for True North companies now runs through this portal. Check your dashboard for admit cards and notices.", "All", now))
     emps = [("Demo Employee One", "emp1@example.com", "Marketing", "Executive", "True North Digital", 40000, 8000),
