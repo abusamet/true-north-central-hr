@@ -72,7 +72,7 @@ EXTRA_COLUMNS = {"users": {"status": "TEXT DEFAULT 'Active'", "requested_role": 
                  "exams": {"starts_at": "TEXT", "venue": "TEXT", "hall_pin": "TEXT",
                            "revised": "INTEGER DEFAULT 0", "company": "TEXT",
                            "selection_only": "INTEGER DEFAULT 1", "pass_marks": "REAL", "results_published": "INTEGER DEFAULT 0", "deleted_at": "TEXT"},
-                 "onboardings": {"offer_decision": "TEXT", "offer_decided_at": "TEXT"},
+                 "onboardings": {"offer_decision": "TEXT", "offer_decided_at": "TEXT", "employee_id": "INTEGER"},
                  "applications": {"cv_snapshot": "TEXT", "cv_locked": "INTEGER DEFAULT 1", "deleted_at": "TEXT"},
                  "checkins": {"roll_id": "TEXT", "full_name": "TEXT", "email": "TEXT",
                               "declaration": "INTEGER DEFAULT 0", "hall_pin_verified": "INTEGER DEFAULT 0",

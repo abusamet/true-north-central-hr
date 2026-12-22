@@ -77,6 +77,7 @@ class StaffRoutes(Insights):
         if path in ("/api/staff/notices", "/api/staff/approvals"): module = "self"
         if seg == "attendance" and any(path == "/api/staff/attendance/" + x for x in ("qr-scan","corrections")):
             module = "self"
+        if re.match(r"^/api/staff/employees/\d+/id-card$", path): module = "self"  # own card; the handler checks whose it is
         if seg == "leaves": module = "self"  # each record is checked below
         if seg == "hrms": module = "self"
         u = self.staff_guard(c, module)
@@ -153,8 +154,17 @@ class StaffRoutes(Insights):
             emp = {"company": "True North Digital", "joined": today, "status": "Active", **clean_employee({"name": "", **data})}
             if emp.get("email") and one(c, "SELECT id FROM employees WHERE lower(email)=? AND deleted_at IS NULL", (emp["email"].lower(),)):
                 return J({"error": "Another employee already uses this email"}, 409)
+            joiner = None
+            if data.get("onboarding_id"):  # a hired candidate: bank and emergency details come from their own joining form
+                joiner = one(c, "SELECT o.*,a.status stage,a.app_id FROM onboardings o JOIN applications a ON a.id=o.application_id WHERE o.id=?", (data["onboarding_id"],))
+                if not joiner or joiner["stage"] != "Hired": return J({"error": "The candidate has not accepted the offer yet"}, 409)
+                if joiner["employee_id"]: return J({"error": "This candidate already has an employee record"}, 409)
+                form = json.loads(joiner["form"] or "{}")
+                contact = " ".join(str(form.get(k) or "").strip() for k in ("emergency_name", "emergency_phone")).strip()
+                emp = {**clean_employee({k: v for k, v in {"bank_name": form.get("bank_name"), "bank_account": form.get("bank_account"), "emergency": contact}.items() if v}), **emp}
             cur = c.execute(f"INSERT INTO employees({','.join(emp)}) VALUES({','.join('?' * len(emp))})", list(emp.values()))
-            audit(c,u["email"],"employee.create",data["name"]); c.commit(); return J({"id":cur.lastrowid})
+            if joiner: c.execute("UPDATE onboardings SET employee_id=? WHERE id=?", (cur.lastrowid, joiner["id"]))
+            audit(c,u["email"],"employee.create",f"{data['name']} {joiner['app_id'] if joiner else ''}".strip()); c.commit(); return J({"id":cur.lastrowid})
         m = re.match(r"^/api/staff/employees/(\d+)(/id-card)?$", path)
         if m:
             e = c.execute("SELECT * FROM employees WHERE id=?",(m.group(1),)).fetchone()
@@ -467,9 +477,11 @@ class StaffRoutes(Insights):
         # ----- onboarding / notices -----
         if path == "/api/staff/onboarding":
             out=[]
-            for o in rows(c,"SELECT o.*,a.app_id,u.name candidate FROM onboardings o JOIN applications a ON a.id=o.application_id JOIN users u ON u.id=a.user_id ORDER BY o.id DESC"):
+            for o in rows(c,"""SELECT o.*,a.app_id,a.status stage,u.name candidate,u.email,COALESCE(NULLIF(json_extract(a.cv_snapshot,'$.phone'),''),u.mobile) phone,
+                             j.title job_title,j.department,j.company,f.salary,f.joining FROM onboardings o JOIN applications a ON a.id=o.application_id JOIN users u ON u.id=a.user_id
+                             JOIN jobs j ON j.id=a.job_id LEFT JOIN offers f ON f.id=(SELECT MAX(id) FROM offers WHERE application_id=a.id) ORDER BY o.id DESC"""):
                 form=json.loads(o["form"] or "{}"); ok,missing=onboarding_complete(form)
-                out.append({**o,"paperwork_complete":ok,"missing":missing})
+                out.append({**o,"paperwork_complete":ok,"missing":missing,"can_create_employee":o["stage"]=="Hired" and not o["employee_id"]})
             return J(out)
         if path == "/api/staff/notices":
             if method=="POST":

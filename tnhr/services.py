@@ -62,7 +62,7 @@ class Services:
             if not a: skipped.append({"id": i, "reason": "Not found"}); continue
             ok = can_transition(a["status"], nxt) or (correction and a["status"] not in ("Hired", nxt))
             if not ok:
-                skipped.append({"id": i, "reason": f"{a['status']} cannot move to {nxt}"}); continue
+                skipped.append({"id": i, "reason": "Already at this stage" if a["status"] == nxt else f"{a['status']} cannot move to {nxt}"}); continue
             roll = a["roll"]
             if not roll and (nxt == "Exam" or (nxt == "Shortlisted" and rule_enabled(c, "application.shortlisted", "issue_admit_card"))):
                 roll = make_roll(a["id"])

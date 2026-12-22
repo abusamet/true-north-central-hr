@@ -551,6 +551,22 @@ class WorkspaceTests(Live):
         self.assertEqual(ask("can you translate this")["intent"], "help"); d = ask("publish notice: Office closes at 3 PM"); self.assertEqual(d["action"]["text"], "Office closes at 3 PM")
         self.assertFalse(ask("approve leave")["needs_confirmation"]); self.assertEqual(ask("অনুপস্থিত কে")["intent"], "absent")
 
+    def test_hired_candidate_becomes_an_employee_once(self):
+        hr = self.tok("hr"); add = lambda oid: self.call("/api/staff/employees", "POST", {"name": "Demo Candidate", "email": "new.joiner@example.com", "basic": 30000, "onboarding_id": oid}, hr)  # noqa: E731
+        self.sql("INSERT INTO onboardings(application_id,token,form) VALUES(1,'TN-ONB-TEST01',?)", json.dumps({"bank_name": "Test Bank", "bank_account": "123456789", "emergency_name": "Kin", "emergency_phone": "01711111111"}))
+        oid = self.sql("SELECT id FROM onboardings WHERE token='TN-ONB-TEST01'")[0]["id"]; before = self.sql("SELECT status v FROM applications WHERE id=1")[0]["v"]
+        self.assertEqual(add(oid)[0], 409)  # no accepted offer yet
+        self.sql("UPDATE applications SET status='Hired' WHERE id=1"); s, d = add(oid); self.assertEqual(s, 200)
+        e = self.sql("SELECT * FROM employees WHERE id=?", d["id"])[0]; self.assertEqual((e["bank_name"], e["bank_account"], e["emergency"]), ("Test Bank", "123456789", "Kin 01711111111"))
+        self.assertEqual(add(oid)[0], 409); self.assertFalse(self.call("/api/staff/onboarding", token=hr)[1][0]["can_create_employee"])
+        self.sql("DELETE FROM employees WHERE id=?", d["id"]); self.sql("DELETE FROM onboardings WHERE id=?", oid); self.sql("UPDATE applications SET status=? WHERE id=1", before)
+
+    def test_employee_opens_only_their_own_id_card(self):
+        me = self.sql("SELECT id FROM employees WHERE lower(email)='employee@truenorthdigital.tech' OR user_id=(SELECT id FROM users WHERE email='employee@truenorthdigital.tech')")[0]["id"]
+        other = self.sql("SELECT id FROM employees WHERE id<>? LIMIT 1", me)[0]["id"]; tok = self.tok("employee")
+        self.assertEqual(self.call(f"/api/staff/employees/{me}/id-card", token=tok)[0], 200); self.assertEqual(self.call(f"/api/staff/employees/{other}/id-card", token=tok)[0], 403)
+        self.assertEqual(self.call(f"/api/staff/employees/{me}", token=tok)[0], 403)
+
     def test_roster_rows_carry_the_employee_id(self):
         r = self.call("/api/staff/attendance", token=self.tok("hr"))[1]; people = r.get("roster") or r.get("employees")
         self.assertTrue(people); self.assertTrue(all(p["employee_id"] for p in people))

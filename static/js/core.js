@@ -16,6 +16,7 @@ export async function loadLang() { if (S.lang === 'bn' && !BN) BN = await import
 /** Translate fixed interface text. `{name}` parts are filled from vars. */
 export function t(s, vars) {
   let out = (S.lang === 'bn' && BN?.TEXT[s]) || s;
+  if (out === s && vars?.n === '1') out = out.replace('{n} people are', '{n} person is').replace('{n} people', '{n} person').replace('questions have', 'question has').replace(/(\{n\} \w+?)s\b/, '$1'); // one item: singular
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
   return out;
 }
@@ -28,7 +29,7 @@ export function tx(s) {
 }
 const loc = () => (S.lang === 'bn' ? 'bn-BD' : 'en-GB');
 export const num = (n, d = 0) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString(S.lang === 'bn' ? 'bn-BD' : 'en-US', { maximumFractionDigits: d }));
-export const money = (n) => (n === null || n === undefined ? '—' : '৳ ' + num(n, 2));
+export const money = (n) => (n === null || n === undefined ? '—' : '৳ ' + Number(n).toLocaleString(S.lang === 'bn' ? 'bn-BD' : 'en-US', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }));
 export function day(s, o = { day: 'numeric', month: 'short', year: 'numeric' }) {
   if (!s) return '—';
   const d = new Date(String(s).length <= 10 ? s + 'T00:00' : s); return isNaN(d) ? s : d.toLocaleDateString(loc(), o);

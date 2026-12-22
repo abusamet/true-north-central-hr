@@ -41,7 +41,7 @@ class Insights:
         mine = lambda r: me and r["employee_id"] == me["id"] and role != "Super Admin"  # noqa: E731
         for r in rows(c, "SELECT l.*,e.name,e.department FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.status='Pending' ORDER BY l.id"):
             if team(r) and not mine(r):
-                items.append({"type": "leave", "id": r["id"], "title": f"{r['name']} {r['kind']} leave {r['start']}→{r['end']}", "who": r["name"],
+                items.append({"type": "leave", "id": r["id"], "title": f"{r['name']} {r['kind']} leave {r['start']}{'' if r['end'] == r['start'] else '→' + r['end']}", "who": r["name"],
                               "detail": f"{r['days']} day(s). {r['reason'] or ''}".strip(), "created": r["created"]})
         for r in rows(c, "SELECT r.*,e.name,e.department FROM hr_records r LEFT JOIN employees e ON e.id=r.employee_id WHERE r.status='Pending' AND r.deleted_at IS NULL ORDER BY r.id"):
             if self.can_decide_record(u, me, r, r["department"]):
