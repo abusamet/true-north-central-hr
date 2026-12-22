@@ -18,6 +18,7 @@
 - Clicking a menu right after closing a dialog could leave the old page on screen.
 - The staff header broke at 320 px and pushed the bell off the screen.
 - Two panel members could draw the same random ID, and the second could not be added.
+- Suggested shortlists say why someone is not moved, and count only the people who were.
 - Public pages such as Questions no longer carry signature lines or "Confidential".
 
 **Going back.** Branch `brand/backup-pre-v2` is the state before the brand work and before v0.8.0. New tables and columns are ignored by v0.7.0.

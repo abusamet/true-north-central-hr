@@ -881,6 +881,7 @@ export const TEXT = {
  "Not found": "পাওয়া যায়নি",
  "Not in the file": "ফাইলে নেই",
  "Not marked": "চিহ্নিত নয়",
+ "Not moved. Already at: {stage}": "সরানো হবে না। এখন আছেন: {stage}",
  "Not paid yet": "এখনও পরিশোধ হয়নি",
  "Not published": "প্রকাশিত নয়",
  "Not saved yet. Trying again.": "এখনও সংরক্ষণ হয়নি। আবার চেষ্টা হচ্ছে।",

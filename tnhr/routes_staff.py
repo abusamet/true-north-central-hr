@@ -823,9 +823,10 @@ class StaffRoutes(Insights, GrowthRoutes):
                     picked.append({"id":a["id"],"name":a["name"],"stage":a["status"],"profile_score":ps,"match":ms,
                                    "will_move":a["status"] in ("Applied","Screening"),"reason":f"Profile {ps} (needs {min_p:g}), match {ms}% (needs {min_m:g}%)"})
             if data.get("apply"):
-                for x in picked: self.move_applications(c,u["email"],[x["id"]],"Shortlisted","Auto-shortlist confirmed by HR: "+x["reason"])
+                moved=sum(len(self.move_applications(c,u["email"],[x["id"]],"Shortlisted","Auto-shortlist confirmed by HR: "+x["reason"])["changed"]) for x in picked if x["will_move"])
                 c.commit()
-            return J({"preview":picked,"applied":bool(data.get("apply")),"count":len(picked)})
+                return J({"preview":picked,"applied":True,"count":moved})
+            return J({"preview":picked,"applied":False,"count":len(picked)})
         m=re.match(r"^/api/staff/jobs/(\d+)/shortlisted\.(csv|xls|html)$",path)
         if m and method=="GET":
             if not HR: return J({"error":"HR only"},403)

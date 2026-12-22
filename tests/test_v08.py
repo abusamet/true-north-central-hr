@@ -161,6 +161,13 @@ class McpTests(Live):
         self.assertEqual(self.rpc(k, "notifications/initialized", modern=False, rid=None), (202, None))
         self.assertEqual(len(self.rpc(k, "tools/list", modern=False)[1]["result"]["tools"]), 1)
 
+    def test_auto_shortlist_counts_only_people_it_moved(self):
+        hr = self.tok("hr"); ask = {"min_profile": 0, "min_match": 0}
+        s, d = self.call("/api/staff/jobs/1/auto-shortlist", "POST", ask, hr); self.assertEqual(s, 200); self.assertTrue(d["preview"])
+        s, r = self.call("/api/staff/jobs/1/auto-shortlist", "POST", {**ask, "apply": True}, hr)
+        self.assertEqual(r["count"], sum(x["will_move"] for x in d["preview"]))
+        s, r = self.call("/api/staff/jobs/1/auto-shortlist", "POST", {**ask, "apply": True}, hr); self.assertEqual(r["count"], 0)
+
     def test_panel_codes_never_collide(self):
         from unittest.mock import patch
         hr = self.tok("hr"); seq = iter([5, 5, 6] + [7] * 9)
