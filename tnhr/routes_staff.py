@@ -532,7 +532,7 @@ class StaffRoutes(Insights, GrowthRoutes):
                 trs="".join(f"<tr><td>{k.replace('_',' ').title()}</td><td class='num'>{show(k,v)}</td><td class='num'>{show(k,deltas.get(k,''))}</td></tr>" for k,v in data.items() if not isinstance(v,(dict,list)))
                 funnel="".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k,v in data["recruitment_funnel"].items())
                 self.send_text(print_doc(f"Month-End Report Pack — {month}",f"TN-MONTH-{month}",
-                    f"<h3>Executive Summary</h3><table><tr><th>Metric</th><th>Value</th><th>Δ vs prev</th></tr>{trs}</table>"
+                    f"<h3>Executive Summary</h3><table><tr><th>Metric</th><th>Value</th><th>Change</th></tr>{trs}</table>"
                     f"<h3>Recruitment Funnel</h3><table>{funnel}</table>")); return True
             if qs.get("format")=="csv":
                 flat={k:v for k,v in data.items() if not isinstance(v,(dict,list))}
