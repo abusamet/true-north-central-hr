@@ -85,3 +85,25 @@ Base: http://127.0.0.1:8801 · Auth: `Authorization: Bearer <token>`
 | GET/POST | /api/staff/ai/chat, /ai/history, /ai/insights | Super/HR Admin | Admin AI |
 | GET/POST | /api/staff/search, /backup, /api-keys, /webhooks, /sessions, /totp/*, /me | staff | improvements |
 | GET | /job/{id}, /faq, /privacy, /terms, /notices-page, /status, /manifest.webmanifest | public | pages/PWA |
+
+## Added or changed in v0.7.0
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | /api/health | public | `sandbox` is true only while the demo accounts are active |
+| GET | /api/staff/home, /calendar, /notifications, /analytics | staff | role home, calendar, notification centre, figures with their data source |
+| GET/POST | /api/staff/me, /me/clock, /me/profile | staff | own record, clock in/out |
+| POST | /api/staff/employees | HR | optional `onboarding_id` creates the record from a completed joining form, once, after status Hired |
+| GET | /api/staff/onboarding | HR | adds `stage`, `can_create_employee`, `employee_id` and job details |
+| GET | /api/staff/employees/{id}/id-card | HR or self | own card only for employees |
+| POST | /api/staff/exams/{id}/publish-results | HR | `{"published": false}` withdraws published results |
+| POST | /api/staff/examiner-payments/approve | HR/Finance | copies and total are counted by the server |
+| GET/POST | /api/staff/payroll/preview, /pay, /disbursement?format=csv | Finance/HR | preview, mark paid, generic bank/wallet file |
+| GET/POST | /api/staff/devices, /devices/{id}/approve or /disable | HR | attendance devices and unmatched PINs |
+| GET/POST | /iclock/cdata?SN= | approved device | ZKTeco ADMS style attendance push |
+| GET | /api/v1/{jobs,employees,attendance,leaves,applications}?limit=&offset= | API key | read-only; the key needs that scope |
+
+**Sign-in.** Tokens go in the `Authorization` header only; a token in the URL is refused. Private endpoints that
+were open in v0.6.0 now need sign-in. `/api/employees/{id}/history` is no longer public.
+**API keys.** Send `X-API-Key`. Each read is written to the audit log.
+**Webhooks.** `X-TNHR-Signature` is an HMAC-SHA256 of the body using the webhook's secret.
+**Errors.** `{"error": "message"}` with a 4xx status. Too many failed sign-ins return 429.

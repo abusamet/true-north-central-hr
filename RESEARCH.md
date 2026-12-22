@@ -155,6 +155,7 @@ The Bangladesh Labour (Amendment) Act 2026 is **Act No. 43 of 2026, gazetted 10 
   rebate and exemptions need the company's accountant.
 
 ### 3.3 Salary structure, bank and wallet files
+- Unpaid leave is deducted as monthly basic ÷ 30 per day. We found no official divisor for this case [I] – **CONFIRM**.
 - There is no legal split of gross into basic/house/medical/conveyance in the sources we read [I]. The
   product keeps the components as entered.
 - BEFTN needs account name and number, bank, branch, 9-digit routing number and amount [S]. Each bank has
@@ -265,6 +266,10 @@ Effort: S under a day, M a few days, L a week or more (for a human team).
 | N9 | Design system, 3D, motion, dark mode, EN/BN, accessibility | Quality | L | Slow phones | N7 | No overflow 320–1440 px; reduced-motion respected; contrast passes |
 | N10 | Performance: WAL, indexes, compression, caching | Speed | S | – | – | Lighthouse targets, reported as measured |
 | N11 | Honest copy; webhooks and API keys that work | Trust | S | – | N1 | No claim without a feature; signed webhook received |
+
+**Status, 2026-12-22 (v0.7.0): N1–N11 are built.** Still open: N4 needs a real device, N6 needs your bank's
+template, and N3's optional rules need confirmation. Lighthouse on the phone profile, local server: performance 99–100,
+accessibility 100, best practices 100, LCP 1.5–2.0 s, CLS 0.005. A real mid-range phone was not available.
 
 ### Next
 | Item | Value | Effort | Risk | Depends on | Acceptance test |

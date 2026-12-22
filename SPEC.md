@@ -16,7 +16,7 @@ Owner: Abu Samet Ibna Haque · True North Digital · Original implementation.
 12. Staff self-registration with Super Admin activation; homepage six-portal cards, company categories, lifecycle pillars.
 
 ## Roles
-Super Admin (all + role/staff activation), HR Admin/HR (recruitment + people), Dept Head (HR-level views), Finance (payroll), Employee (staff), Candidate (own data only). Guest panelists/examiners use scoped ID+passcode sessions, not user accounts.
+Super Admin (all + role/staff activation), HR Admin/HR (recruitment + people), Dept Head (own department only), Finance (payroll), Employee (staff), Candidate (own data only). Guest panelists/examiners use scoped ID+passcode sessions, not user accounts.
 
 ## Data & safety
 SQLite persistence, PBKDF2 password hashing, bearer sessions, audit log, fictional seed data only.
@@ -41,10 +41,13 @@ Production requires HTTPS, credential rotation, backups and a privacy review.
     notices, reports, settings/users/org CRUD, audit, self-service) with permission matrix.
 21. HRMS modules: appraisal, training, assets, documents/expiry, expenses, loans/EMI, tickets,
     disciplinary, promotion, resignation/exit, holidays, letters, approval inbox.
-22. Automation Engine: 13 scheduled jobs, rules, notification outbox (dry-run), cron endpoint, scheduler env.
+22. Automation Engine: 13 scheduled jobs, rules, notification outbox, cron endpoint, scheduler env.
 23. Month-End Report Pack: executive summary, archive, deltas, print/CSV; dashboard defaults to it.
 24. Professional A4 print system for all printables; generic admit-card structure.
 25. Admin AI Assistant: offline EN/BN/Banglish intent engine, confirmed audit-logged actions, insights/anomalies.
 26. Universal CRUD: edit/delete/select/bulk/soft-delete trash+restore; EN/BN, dark mode, PWA, a11y,
     global search, backup/restore, API keys/webhooks, TOTP, sessions, rate limiting, status page.
 27. Codespaces devcontainer + Makefile.
+28. Role home, calendar, notification centre, command search, saved filters, bulk undo, analytics with data sources.
+29. Payroll engine with explained lines, loan ledger, locked paid lines, optional tax/PF/bonus, disbursement file.
+30. Attendance device push with approval; signed webhooks; read-only API keys; SMTP; Google sign-in when configured.
