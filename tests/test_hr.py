@@ -973,13 +973,18 @@ class ShortlistTests(AdminAiTests):
         s,d=self.call("/api/staff/jobs/1/auto-shortlist","POST",{"min_profile":9999,"apply":True},t)
         self.assertEqual(d["count"],0)
 
+def ui_source():
+    """The whole interface as text: page shell, styles and modules."""
+    import pathlib
+    static = pathlib.Path(__file__).resolve().parent.parent / "static"
+    files = [static / "index.html", *sorted((static / "css").glob("*.css")), *sorted((static / "js").glob("*.js"))]
+    return "\n".join(f.read_text(encoding="utf-8") for f in files)
+
 class UiRedesignTests(unittest.TestCase):
-    """v0.5.0 minimal responsive UI presence checks (no feature removal)."""
+    """Responsive UI presence checks (no feature removal)."""
     @classmethod
     def setUpClass(cls):
-        import pathlib
-        cls.html = pathlib.Path(__file__).resolve().parent.parent.joinpath(
-            "static", "index.html").read_text(encoding="utf-8")
+        cls.html = ui_source()
     def test_responsive_breakpoints_and_touch_targets(self):
         for marker in ["@media (max-width:1024px)", "@media (max-width:760px)",
                        "min-height:48px", "font-size:16px", "overflow-x:hidden",
@@ -994,45 +999,46 @@ class UiRedesignTests(unittest.TestCase):
                        "toggleLang", "prefers-reduced-motion"]:
             self.assertIn(marker, self.html)
     def test_tables_scroll_and_staff_sidebar(self):
-        for marker in ["tblwrap", "MutationObserver", "aside[role=navigation]"]:
+        for marker in ["tblwrap", "@container", "aside[role=navigation]"]:
             self.assertIn(marker, self.html)
     def test_all_portal_views_still_present(self):
         for fn in ["vJobs", "vLogin", "vGuest", "vExamPortal", "vCheckin",
                    "vViva", "vExaminer", "vJoining", "vOrg", "vStaff",
-                   "vAdmin", "vPeople", "vMine", "vProfile", "vNotices"]:
+                   "vAdmin", "vPeople", "vMine", "vProfile", "vNotices",
+                   "vPipeline", "vMerit", "vExams", "vPayroll", "vMonthPack", "vReports",
+                   "vAssistant", "vAutomation", "vSettings", "vSecurity", "vAudit", "vTrash"]:
             self.assertIn("function " + fn, self.html)
 
 class UiV06Tests(unittest.TestCase):
-    """v0.6.0 reference-style layout, original True North copy/branding."""
+    """The v0.6.0 page structure is kept: hero, entry points, reporting lines, careers, sign-in."""
     @classmethod
     def setUpClass(cls):
-        import pathlib
-        cls.html = pathlib.Path(__file__).resolve().parent.parent.joinpath(
-            "static", "index.html").read_text(encoding="utf-8")
+        cls.html = ui_source()
     def test_homepage_hero_and_nav(self):
         for marker in ["function vHome", "hero2", "One Central Command for Every True North Company",
-                       "Access Staff Hub", "Apply for Open Positions", "hero-stats",
-                       "topnav", "Portals", "Capabilities", "Governance", "signin-btn"]:
+                       "Apply for Open Positions", "Staff sign in", "topnav",
+                       "sec-portals", "sec-capabilities", "sec-governance", "signin-btn"]:
             self.assertIn(marker, self.html)
     def test_entry_points_capabilities_governance(self):
-        for marker in ["Choose Your Entry Point", "Staff &amp; Management Hub",
-                       "Careers &amp; Digital Apply", "Online MCQ Exam Portal",
-                       "Viva Voce Guest Portal", "External Examiner Portal",
-                       "Appointment Letter &amp; Joining", "Operational Capabilities",
-                       "AI Question Bank", "Labour Law", "Biometric Attendance",
-                       "Document Vault", "Clear Reporting Lines",
-                       "Direct Under Central Admin", "Direct Under Chairman"]:
+        for marker in ["Choose Your Entry Point", "Staff & Management Hub",
+                       "Careers & Digital Apply", "Online Exam Portal",
+                       "Viva Voce Guest Portal", "External examiner",
+                       "Appointment letter and joining", "What the portal does",
+                       "Exams that stay fair", "Attendance that fits the workplace",
+                       "One record for every person", "Clear reporting lines"]:
             self.assertIn(marker, self.html)
+    def test_no_capability_the_product_does_not_have(self):
+        for claim in ["AI Question Bank", "Labour Law compliant", "100% compliant"]:
+            self.assertNotIn(claim, self.html)
     def test_staff_signin_card(self):
         for marker in ["auth-card", "auth-head", "btn-google", "Sign in with Google",
-                       "or Manual Email / Username", "btn-teal", "public-portals",
-                       "Back to True North Homepage", "IT Auth Setup"]:
+                       "or use your password", "Google sign-in is not set up on this site yet"]:
             self.assertIn(marker, self.html)
     def test_careers_list_and_detail(self):
-        for marker in ["careers-bar", "careers-tabs", "Open Circulars", "Exam Hall",
-                       "Search post, company, department", "job-card", "job-detail",
-                       "Role Summary", "Requirements &amp; Experience", "COMPENSATION",
-                       "locked-banner", "CV Locked for This Post", "applied-badge"]:
+        for marker in ["Open circulars", "Exam hall", "Search post, company or department",
+                       "job-card", "job-detail", "Role summary and duties", "Requirements",
+                       "Monthly salary", "You applied for this post",
+                       "The CV sent with it is locked"]:
             self.assertIn(marker, self.html)
     def test_no_reference_branding_or_personal_data(self):
         for banned in ["ABG", "Anvir", "Bashundhara", "abgcentral"]:
