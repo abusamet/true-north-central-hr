@@ -45,6 +45,12 @@ Built by **Abu Samet Ibna Haque** for **True North Digital**. Original code, des
 - **Staff self-registration** — employees request accounts (Super Admin / HR Admin / Dept Head / Finance / Employee); Super Admin activation required before first login
 - **Homepage portals** — six portal cards, operating-company categories, people-lifecycle pillars
 - **Employee core** — directory, attendance check-in/out, leave apply/approve, payroll summary, printable payslips
+- **Goals and feedback** — goals, recognition, 360° feedback and pulse surveys; results stay hidden until enough people have answered (3 for feedback, 5 for pulse)
+- **Skills and internal jobs** — skills on employees and jobs, internal openings with a match that lists its reasons
+- **Policies and checklists** — policies confirmed by typed name (a record of reading, not a certified e-signature); joining and leaving checklists
+- **Shift rotation and offline clock-in** — rotating shifts; a clock-in without internet is kept on the phone and sent later for HR approval
+- **Interview clash check** — warns when a time is already taken
+- **AI tool access** — read-only MCP server at `/mcp`, limited to the scopes of an API key
 - **Zero-install** — Python 3.11+ standard library only (http.server + SQLite), one command to run
 
 
@@ -105,6 +111,8 @@ and was exercised in a live end-to-end smoke run on a fresh database before rele
 | Backup/export JSON + restore, API keys, webhooks, TOTP 2FA, sessions revoke, login rate limit, health/status | unit + API tests |
 | Deep-link job URLs, company/dept/location/type filters + sort, expired circular auto-close, duplicate detection | API tests |
 | FAQ/privacy/terms/notices/status pages | page tests |
+| Goals, recognition, 360° feedback, pulse, skills, internal jobs, policies, checklists, rotation, offline clock-in, clash check, MCP | `tests/test_v08.py` + browser run |
+| Brand colours, fonts, print layout, admit card order | `tests/test_brand.py` + browser run |
 
 
 ## Architecture
@@ -119,9 +127,12 @@ and was exercised in a live end-to-end smoke run on a fresh database before rele
 | `routes_public.py`, `routes_staff.py` | Candidate, guest, exam and staff endpoints |
 | `services.py`, `payroll.py`, `queries.py`, `insights.py` | Business rules, pay calculation, shared lookups, dashboards |
 | `integrations.py` | Email, webhooks, Google sign-in |
+| `mcp.py` | Read-only server for AI tools |
+| `growth.py` | Goals, feedback, skills, policies, checklists, rotation, offline clock-in |
+| `brand.py` | Brand colours for documents, email and the app manifest |
 | `storage.py`, `validation.py`, `printing.py` | Database and migrations, input checks, A4 documents |
 
-The interface is plain JavaScript modules in [`static/js/`](static/js/) and one stylesheet; there is no build
+The interface is plain JavaScript modules in [`static/js/`](static/js/) and [`static/css/`](static/css/); there is no build
 step. Data is in SQLite (WAL mode). Bangla text is in `static/js/bn.js`, and a test fails if any interface
 text has no translation.
 
@@ -183,9 +194,10 @@ Run it behind a reverse proxy that provides HTTPS. Set `TNHR_TRUST_PROXY=1` only
 
 ## Going back to the previous version
 1. In the app, open **Settings → Backup** and download a backup. Also copy `data.sqlite3` with the app stopped.
-2. `git checkout backup/pre-improvement-2026-12-23` returns the code to v0.6.0.
+2. `git checkout brand/backup-pre-v2` returns the code to v0.7.0; `git checkout backup/pre-improvement-2026-12-23`
+   returns it to v0.6.0.
 3. Start it with the database copy you made **before** upgrading. New versions only add tables and columns,
-   but v0.6.0 has not been tested against an upgraded database.
+   but the older versions have not been tested against an upgraded database.
 
 ## Tests
 ```bash
