@@ -51,3 +51,9 @@ Production requires HTTPS, credential rotation, backups and a privacy review.
 28. Role home, calendar, notification centre, command search, saved filters, bulk undo, analytics with data sources.
 29. Payroll engine with explained lines, loan ledger, locked paid lines, optional tax/PF/bonus, disbursement file.
 30. Attendance device push with approval; signed webhooks; read-only API keys; SMTP; Google sign-in when configured.
+31. Goals, recognition, 360° feedback (shown from 3 answers) and pulse surveys (shown from 5 answers).
+32. Skills on employees and jobs, internal job board with an explained match; policies confirmed by typed name;
+    joining and leaving checklists.
+33. Shift rotation; offline clock-in sent later for HR approval; interview clash warning.
+34. Read-only MCP server at `/mcp`, limited to API key scopes.
+35. Brand system: one generated colour file for screens, print, email and manifest; self-hosted fonts; style guide at `/brand`.
