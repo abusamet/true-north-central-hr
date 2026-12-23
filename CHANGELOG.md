@@ -1,4 +1,57 @@
 # Changelog
+## v0.8.0 — 2026-12-22
+**New for staff**
+- Goals, recognition, 360° feedback and pulse surveys. Pulse needs 5 answers and feedback 3 before anything is shown.
+- Skills, internal jobs with a skills match, policies confirmed by typed name, joining and leaving checklists.
+- Rotating shifts. Clock-in without internet is kept on the phone and sent later for HR approval.
+- Interview booking warns about clashes. A read-only MCP server lets AI tools query data with a scoped API key.
+
+**Brand (Gates 0–3 and 5–8 of `docs/brand/BRAND-PROMPT-v2.md`)**
+- One generated colour file for screens, print, email and the app manifest; CI fails on a colour written elsewhere.
+- Public Sans, Noto Sans Bengali and JetBrains Mono, self-hosted. Bangla amounts now line up digit under digit.
+- Each status has its own icon shape. Pending leave and unpaid salary show beside the balance.
+- Admit card in the Bangladeshi order with Roll No. and Tracking ID largest. Payslips say if they are unpaid.
+- Branded email, live style guide at `/brand`, and a choice of digits in Bangla. The WebGL layer is retired.
+- Gate 4 (logo) is waiting for the original compass file.
+
+**Fixed**
+- Clicking a menu right after closing a dialog could leave the old page on screen.
+- The staff header broke at 320 px and pushed the bell off the screen.
+- Two panel members could draw the same random ID, and the second could not be added.
+- Suggested shortlists say why someone is not moved, and count only the people who were.
+- Public pages such as Questions no longer carry signature lines or "Confidential".
+
+**Going back.** Branch `brand/backup-pre-v2` is the state before the brand work and before v0.8.0. New tables and columns are ignored by v0.7.0.
+
+## v0.7.0 — 2026-12-22
+Reasons and evidence for each change are in `RESEARCH.md`.
+
+**Security and exams**
+- Employee, payslip, leave and attendance data was readable without signing in. Every private endpoint now
+  needs sign-in and checks the role and department.
+- Sessions expire, two-step codes are really asked for, repeated failures are slowed down, printed pages are
+  escaped, and pages may run only the app's own scripts.
+- Exams have one guarded entrance: Hall PIN, time window and single attempt. Answers save as you type and
+  survive a reload or lost connection. Marks stay hidden until HR publishes them.
+
+**Pay, attendance and hiring**
+- Payslips show how each line was calculated. Paid lines are locked, loans stop when repaid, and joining
+  months are prorated. Tax estimate, provident fund, bonus and overtime pay are settings.
+- Generic bank and bKash/Nagad/Rocket payment file; people with missing details are listed.
+- Holidays and weekly days off are never marked absent. ZKTeco-style device push with HR approval.
+- Match score works again and lists its reasons. A hired candidate becomes an employee record in one step.
+
+**Interface**
+- New design system, 3D compass, motion that respects reduced-motion and data-saver, dark mode, phone layout,
+  offline page and complete Bangla text.
+- Real screens for every staff module, plus command search (Ctrl/⌘ K), notifications, calendar, saved filters,
+  bulk actions with undo, first steps, analytics with sources, and an exam builder.
+- Admit cards, ID cards, payslips and reports share one A4 letterhead; admit and ID cards have working QR codes.
+
+**Platform**
+- `app.py` is split into the `tnhr` package. WAL, indexes, compression and caching.
+- Webhooks are signed and sent, API keys work (read-only), and email is sent over SMTP when configured.
+- Tests grew from 220 to 300.
 ## v0.6.0 — 2026-12-18
 - Central-command homepage (original True North copy/branding): navy top bar with
   Portals/Capabilities/Governance/Careers + Staff Sign In, dark navy grid hero with

@@ -1,0 +1,19 @@
+{
+  "source": "Finance Act 2026 (Act No. 96 of 2026), Schedule 2, Bangladesh Gazette 30 June 2026, pp. 20424-20426",
+  "source_url": "https://nbr.gov.bd/uploads/acts/Finance_Act_2026.pdf",
+  "note": "Resident individuals. Slab widths are applied after the tax-free limit; null means the balance.",
+  "tables": [
+    {"tax_years": ["2026-27", "2027-28"],
+     "tax_free": {"general": 400000, "women_or_65plus": 450000, "disabled_or_third_gender": 525000, "gazetted_injured_fighter": 550000},
+     "slabs": [[300000, 10], [400000, 15], [500000, 20], [2000000, 25], [null, 30]],
+     "minimum_tax": 5000},
+    {"tax_years": ["2028-29", "2029-30"],
+     "tax_free": {"general": 450000, "women_or_65plus": 500000, "disabled_or_third_gender": 575000, "gazetted_injured_fighter": 600000},
+     "slabs": [[300000, 10], [400000, 15], [500000, 20], [2000000, 25], [26350000, 30], [null, 35]],
+     "minimum_tax": 5000},
+    {"tax_years": ["2030-31"],
+     "tax_free": {"general": 500000, "women_or_65plus": 550000, "disabled_or_third_gender": 625000, "gazetted_injured_fighter": 650000},
+     "slabs": [[300000, 10], [400000, 15], [500000, 20], [2000000, 25], [26300000, 30], [null, 35]],
+     "minimum_tax": 5000}
+  ]
+}

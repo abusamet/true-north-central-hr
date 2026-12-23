@@ -5,19 +5,19 @@
 <p align="center">
 <img src="https://img.shields.io/badge/license-MIT-c9a227" alt="MIT">
 <img src="https://img.shields.io/badge/python-3.11%2B-0a1f44" alt="Python">
-<img src="https://img.shields.io/badge/version-v0.6.0-c9a227" alt="Version">
+<img src="https://img.shields.io/badge/version-v0.8.0-c9a227" alt="Version">
 <img src="https://img.shields.io/badge/PRs-welcome-137a4b" alt="PRs welcome">
 </p>
 
-## Design (v0.6.0)
-Central-command layout with original True North copy/branding: navy top bar
-(Portals / Capabilities / Governance / Careers + Staff Sign In), dark navy grid hero
-with stats card, "Choose Your Entry Point" portal cards, six Operational Capabilities
-cards, reporting-lines section and navy footer. Staff sign-in is a centered card
-(Google + email/username + teal sign-in + public portals). Careers has a portal
-header with tabs, search, job list cards and a two-column job detail with
-compensation and locked-CV banner for submitted applications. Mobile responsive
-(cards stack, hamburger + bottom navigation), dark mode and EN/BN preserved.
+## What it looks like
+| Home | Staff home |
+|---|---|
+| ![Home page with the 3D compass](docs/screenshots/home.jpg) | ![Staff home with first steps](docs/screenshots/staff-home.jpg) |
+| ![Pipeline board](docs/screenshots/pipeline.jpg) | ![Analytics in dark mode, with the source of each figure](docs/screenshots/analytics-dark.jpg) |
+
+<p><img src="docs/screenshots/employee-phone-bangla.jpg" width="240" alt="Employee home on a phone, in Bangla"> <img src="docs/screenshots/home-phone.jpg" width="240" alt="Home page on a phone"></p>
+
+All screenshots show the fictional demo data.
 
 ## Why this exists
 Growing groups end up recruiting through scattered forms, inboxes and spreadsheets. True North Central HR puts the whole journey in one place: public career portal → application → screening → online exam with admit card → interview → offer → employee records, attendance, leave and payroll — across multiple companies and departments, with an audit log over everything.
@@ -76,7 +76,7 @@ and was exercised in a live end-to-end smoke run on a fresh database before rele
 | Staff unified sign-in (email/username/User ID), show/hide password | username + unified login tests |
 | Initial password = mobile, forced change on first login | staff-account test |
 | Staff self-registration → Super Admin activation → login | activation flow test |
-| Google sign-in button + config state | config/stub tests; **needs a real `GOOGLE_CLIENT_ID` + Google Cloud setup to go live — not claimed as working OAuth** |
+| Google sign-in button + config state | config tests; **needs a real `GOOGLE_CLIENT_ID` + Google Cloud setup to go live — not claimed as working OAuth** |
 | HR job CRUD, shortlist/bulk status, interview, offer, CSV, audit | admin API tests + smoke |
 | Org chart + reporting lines | org-tree unit + API tests |
 | Employee transfer with continuity + history/approver/effective date | transfer test (record id + attendance preserved) |
@@ -95,7 +95,7 @@ and was exercised in a live end-to-end smoke run on a fresh database before rele
 | Onboarding mgmt, notices targeted, reports + CSV, settings/users/org CRUD, audit viewer | API tests |
 | HRMS: appraisal, training+certificates, assets, documents+expiry alerts, expenses, loans/EMI, tickets, disciplinary, promotion, resignation/exit settlement, holidays, letters | per-kind create/approve tests |
 | Approval inbox, employee self-service (profile/attendance/leave/payslips/password) | inbox + self tests |
-| Automation Engine: 13 jobs registry, run-now/toggle, rules, outbox queue/retry (dry-run), activity feed, cron endpoint + scheduler env | job/rule/outbox tests |
+| Automation Engine: 13 jobs registry, run-now/toggle, rules, outbox queue/retry, activity feed, cron endpoint + scheduler env | job/rule/outbox tests |
 | Month-End Report Pack: generate/archive/deltas/print/CSV, dashboard default summary | pack aggregate/archive/delta tests |
 | Professional print: A4 letterhead/ref/date/tables/signatures/footer for pack/payslip/letters/admit/ID/register | print marker tests |
 | Admin AI Assistant: offline EN/BN/Banglish chat over system data, confirmed actions, insights/anomalies, history | intent/action/permission tests |
@@ -110,7 +110,20 @@ and was exercised in a live end-to-end smoke run on a fresh database before rele
 ## Architecture
 <p align="center"><img src="assets/architecture.svg" alt="Architecture" width="100%"></p>
 
-Single-file backend (`app.py`) serving a JSON API + responsive single-page UI (`static/index.html`), persisted in SQLite. Passwords are PBKDF2-hashed; sessions are bearer tokens; every HR action is audit-logged.
+`app.py` starts a standard-library web server. The code is in [`tnhr/`](tnhr/):
+
+| File | Job |
+|---|---|
+| `web.py` | Requests, compression, caching, security headers, friendly errors |
+| `security.py` | Password hashing, sessions, two-step sign-in, sign-in limits |
+| `routes_public.py`, `routes_staff.py` | Candidate, guest, exam and staff endpoints |
+| `services.py`, `payroll.py`, `queries.py`, `insights.py` | Business rules, pay calculation, shared lookups, dashboards |
+| `integrations.py` | Email, webhooks, Google sign-in |
+| `storage.py`, `validation.py`, `printing.py` | Database and migrations, input checks, A4 documents |
+
+The interface is plain JavaScript modules in [`static/js/`](static/js/) and one stylesheet; there is no build
+step. Data is in SQLite (WAL mode). Bangla text is in `static/js/bn.js`, and a test fails if any interface
+text has no translation.
 
 ## Quick start
 ```bash
@@ -148,8 +161,31 @@ In-process scheduler: `TNHR_AUTOMATION=1 python3 app.py`. Or cron:
 ```cron
 */15 * * * * curl -X POST -H "X-Cron-Secret: $TNHR_CRON_SECRET" http://127.0.0.1:8801/api/cron/run-due
 ```
-Set `TNHR_CRON_SECRET` in the environment. Email/SMS/webhook delivery needs provider keys
-(`TNHR_SMTP_HOST`, `TNHR_SMS_API_KEY`, `TNHR_WEBHOOK_URL`); without them the outbox queues dry-run.
+Set `TNHR_CRON_SECRET` in the environment. Without `TNHR_SMTP_HOST`, emails stay in the outbox marked
+"Not sent". There is no SMS provider yet.
+
+## Settings
+Settings are environment variables; the app does not read a `.env` file by itself. All are optional and
+listed in [`.env.example`](.env.example). For a public server set at least:
+
+```bash
+export TNHR_PUBLIC_URL=https://hr.example.com TNHR_TRUST_PROXY=1 TNHR_AUTOMATION=1
+```
+Run it behind a reverse proxy that provides HTTPS. Set `TNHR_TRUST_PROXY=1` only behind such a proxy.
+
+## Before real use
+1. Deactivate every demo account and change the Hall PIN. A "Demo workspace" label stays on pages and prints
+   until the demo candidate and employee are deactivated.
+2. Turn on two-step sign-in for administrators, and set the office location for attendance.
+3. Have your lawyer or accountant confirm the rules marked **CONFIRM** in [`RESEARCH.md`](RESEARCH.md). Tax
+   estimate, provident fund and festival bonus are off until you turn them on.
+4. Match the generic bank/wallet CSV to your bank's own template.
+
+## Going back to the previous version
+1. In the app, open **Settings → Backup** and download a backup. Also copy `data.sqlite3` with the app stopped.
+2. `git checkout backup/pre-improvement-2026-12-23` returns the code to v0.6.0.
+3. Start it with the database copy you made **before** upgrading. New versions only add tables and columns,
+   but v0.6.0 has not been tested against an upgraded database.
 
 ## Tests
 ```bash
@@ -159,17 +195,26 @@ python3 -m unittest discover -s tests -v
 ## Agentic prompts
 Ready-to-use HR assistant prompts and the recruitment automation workflow live in [`prompts/`](prompts/).
 
+## Brand and design system
+Colours, type and motion come from one generated file, `static/css/tokens.css`. Super Admins can see every part live at
+`/brand`. Rules: [`docs/brand/DESIGN-SYSTEM.md`](docs/brand/DESIGN-SYSTEM.md). Names and voice: [`docs/brand/BRAND.md`](docs/brand/BRAND.md).
+In Bangla, the menu offers Bangla or English digits.
+
 ## Limitations (honest)
 - Sandbox/demo grade: demo credentials and fictional seed data; harden auth, add HTTPS, email/SMS and backups before production.
 - Screen-lock proctoring is browser-level (visibility/blur/fullscreen + 5-second warning + auto-submit) — strong for online screening, not a substitute for supervised exams or dedicated proctoring software.
-- Google sign-in is an OAuth adapter stub: the button/config state are real, but live Google authentication needs your own `GOOGLE_CLIENT_ID`/secret and Google Cloud redirect setup.
-- Payroll is a summary demo, not a statutory payroll engine.
-- Admin AI is a deterministic offline engine; LLM adapter needs OPENAI_API_KEY/ANTHROPIC_API_KEY.
-- Biometric attendance is a CSV import adapter; live device integration needs hardware/vendor API.
+- Google sign-in follows Google's documented flow but has not been tried with a real Google client. Without
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` the button says it is not configured.
+- Payroll shows how each line was calculated, but it is not a certified statutory payroll. See "Before real use".
+- The Admin AI Assistant is a fixed set of offline rules, not a language model. It never acts without confirmation.
+- Device push follows the ZKTeco ADMS message format and is tested with simulated messages, not a real device.
+- The original compass logo file is not in this repository, so the name appears as text and no substitute is drawn.
+- Pulse and 360° results are hidden for small groups, but a database administrator can still read the tables.
+- Automatic emails carry the brand but their text is English only.
 - Not on PyPI; install from git as above.
 
 ## Roadmap
-- Email/SMS provider wiring, CV file upload + parsing, question bank import, Docker image.
+The full list, with reasons and acceptance tests, is in [`RESEARCH.md`](RESEARCH.md#7-roadmap).
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please keep all sample data fictional.

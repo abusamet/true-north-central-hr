@@ -1,0 +1,44 @@
+/* A4 documents: admit cards, payslips, letters, reports. Must stay correct in pure black and white. */
+@page{size:A4;margin:16mm 16mm}
+*{box-sizing:border-box}
+body.doc{font:400 13px/1.5 var(--tn-font-ui);color:var(--tn-text-primary);background:var(--tn-paper);margin:0 auto;max-width:190mm;padding:0 2px}
+.doc :lang(bn){line-height:var(--tn-lh-bn)}
+.doc h1{color:var(--tn-text-heading);font-size:20px;line-height:1.3;margin:20px 0 4px;text-align:center;font-weight:700}
+.doc h2,.doc h3{color:var(--tn-text-heading);font-size:15px;margin:18px 0 6px}
+.doc .letterhead{border-bottom:3px solid var(--tn-accent);padding-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.doc .letterhead.centre{display:block;text-align:center}
+.doc .letterhead.centre .co{text-align:center;margin-top:2px}
+.doc .letterhead.centre .co b{display:block;font-size:19px;line-height:1.3;color:var(--tn-text-heading)}
+.doc .logo{font-weight:800;font-size:22px;color:var(--tn-text-heading)}
+.doc .logo span{color:var(--tn-accent-text-safe)}
+.doc .co{text-align:right;font-size:12px;color:var(--tn-text-secondary)}
+.doc .meta{font-size:12px;display:flex;justify-content:space-between;border-bottom:1px solid var(--tn-border-component);padding:7px 0;margin-bottom:14px}
+.doc table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0}
+.doc th,.doc td{border:1px solid var(--tn-border-component);padding:7px 10px;text-align:left;vertical-align:top}
+.doc th{background:var(--tn-bg-sunken);color:var(--tn-text-heading);font-weight:700}
+.doc tr{break-inside:avoid}
+.doc td.num,.doc th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.doc tr.total td{font-weight:700;font-size:16px;border-top:3px double var(--tn-border-component)}
+.doc .code{font-family:var(--tn-font-mono)}
+.doc .photo{width:110px;height:130px;border:1.5px solid var(--tn-border-component);display:flex;align-items:center;justify-content:center;font-size:11px;text-align:center;color:var(--tn-text-secondary);object-fit:cover}
+.doc .photo img{width:100%;height:100%;object-fit:cover}
+.doc .qr{width:84px;height:84px;display:flex;align-items:center;justify-content:center;font-size:10px;text-align:center}
+.doc .split{display:flex;gap:20px;justify-content:space-between}
+.doc .side{display:grid;gap:10px;justify-items:center;align-content:start}
+.doc .ids{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.doc .ids>div{border:2px solid var(--tn-text-heading);padding:8px 14px}
+.doc .ids small{display:block;font-size:12px}
+.doc .ids b{font:700 27px/1.3 var(--tn-font-mono);color:var(--tn-text-heading);white-space:nowrap}
+.doc .rows th{width:36%}
+.doc .handline{display:block;border-bottom:1px dotted var(--tn-text-primary);height:1.4em}
+.doc .state{display:flex;gap:10px;align-items:center;border:1.5px solid var(--tn-border-component);padding:9px 14px;margin:12px 0;font-weight:600}
+.doc .state svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+.doc ol{padding-left:22px;margin:6px 0}.doc li{margin:3px 0}
+.doc .signs{display:flex;justify-content:space-between;gap:24px;margin-top:56px;font-size:12px;break-inside:avoid}
+.doc .signs div{border-top:1px solid var(--tn-text-primary);padding-top:6px;flex:1;text-align:center}
+.doc footer{margin-top:30px;border-top:1px solid var(--tn-border-component);padding-top:8px;font-size:10.5px;color:var(--tn-text-secondary);display:flex;justify-content:space-between}
+.printbtn{position:fixed;top:12px;right:12px;min-height:44px;font:600 14px var(--tn-font-ui);background:var(--tn-action-bg);color:var(--tn-action-text);border:0;padding:10px 18px;border-radius:var(--tn-radius-sm);cursor:pointer}
+.printbtn:focus-visible{outline:3px solid var(--tn-focus-ring);outline-offset:2px}
+@media print{.printbtn{display:none}body.doc{max-width:none}}
+@media screen{body.doc{padding:20px clamp(12px,4vw,40px) 40px;max-width:calc(190mm + 80px)}}
+@media screen and (max-width:640px){body.doc{padding:14px 8px 70px!important}.doc table{font-size:11.5px}.doc th,.doc td{padding:5px 6px}.doc th.num{white-space:normal}.doc .meta{flex-wrap:wrap;gap:4px 14px}.doc .split,.doc .letterhead{flex-wrap:wrap}.doc .ids{grid-template-columns:1fr}.doc .ids b{font-size:22px}.doc table{display:block;overflow-x:auto}.printbtn{top:auto;bottom:12px}}
