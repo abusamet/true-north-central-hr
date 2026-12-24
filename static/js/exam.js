@@ -22,16 +22,16 @@ export async function vExamPortal(el, r) {
   const wins = await api('/api/exam-windows'), w = wins.find((x) => x.id === +r.sub);
   if (w) return entryForm(el, w);
   wins.sort((a, b) => ['Live', 'Upcoming', 'Window Closed'].indexOf(a.state) - ['Live', 'Upcoming', 'Window Closed'].indexOf(b.state));
-  paint(el, h`<div class="stack"><div><h2>${t('Online exam')}</h2><p class="mut">${t('Choose your paper. You need your roll or Application Code and the Hall PIN from HR.')}</p></div>
-   ${wins.length ? wins.map((x) => h`<article class="card"><h3>${x.title}</h3>${facts(x)}${x.state === 'Upcoming' ? h`<div data-cd="${x.seconds_to_start}">${count(x.seconds_to_start)}</div>` : ''}${x.state === 'Window Closed' ? h`<p class="mut">${t('This exam has ended.')}</p>` : link(t('Check in'), 'examportal/' + x.id, 'btn gold')}</article>`) : empty(t('No exam is scheduled'), t('HR will publish your exam window here.'))}
-   <div class="card"><h3>${t('Before you start')}</h3>${rules()}</div></div>`);
+  paint(el, h`<div class="stack"><div><h1>${t('Online exam')}</h1><p class="mut">${t('Choose your paper. You need your roll or Application Code and the Hall PIN from HR.')}</p></div>
+   ${wins.length ? wins.map((x) => h`<article class="card"><h2 class="h3">${x.title}</h2>${facts(x)}${x.state === 'Upcoming' ? h`<div data-cd="${x.seconds_to_start}">${count(x.seconds_to_start)}</div>` : ''}${x.state === 'Window Closed' ? h`<p class="mut">${t('This exam has ended.')}</p>` : link(t('Check in'), 'examportal/' + x.id, 'btn gold')}</article>`) : empty(t('No exam is scheduled'), t('HR will publish your exam window here.'), '', 'exam')}
+   <div class="card"><h2 class="h3">${t('Before you start')}</h2>${rules()}</div></div>`);
   $$('[data-cd]', el).forEach((c) => el.addEventListener('mounted', () => countdown(+c.dataset.cd, (s) => paint(c, count(s)), refresh), { once: true }));
 }
 const rules = () => h`<ul><li>${t('You have one attempt. Check-in is final and the timer cannot be paused.')}</li><li>${t('One timer covers the MCQ and written parts. Answers are saved while you work and sent when time ends.')}</li><li>${t('Do not leave the exam screen. The first time, you have 5 seconds to come back. A longer absence, or a second one, ends the exam and sends your answers.')}</li><li>${t('Turn off calls and notifications before you begin.')}</li></ul>`;
 
 function entryForm(el, w) {
   const me = S.me?.role === 'Candidate' ? S.me : null;
-  paint(el, h`<div class="auth-wrap" style="max-width:640px"><div class="card stack"><div><h2>${w.title}</h2>${facts(w)}</div><div class="note warn"><b>${t('Screen-lock rule')}</b><br>${t('Do not leave the exam screen. The first time, you have 5 seconds to come back. A longer absence, or a second one, ends the exam and sends your answers.')}</div>
+  paint(el, h`<div class="auth-wrap" style="max-width:640px"><div class="card stack"><div><h1>${w.title}</h1>${facts(w)}</div><div class="note warn"><b>${t('Screen-lock rule')}</b><br>${t('Do not leave the exam screen. The first time, you have 5 seconds to come back. A longer absence, or a second one, ends the exam and sends your answers.')}</div>
    ${form('exam.in', [{ name: 'hall_pin', label: t('Hall PIN'), required: true, hint: t('Given by HR for this exam') }, { name: 'full_name', label: t('Full name'), required: true, value: me?.name, auto: 'name' }, { name: 'mobile', type: 'tel', label: t('Mobile number'), required: true, pattern: PHONE, value: me?.profile.phone, placeholder: '01XXXXXXXXX' }, { name: 'email', type: 'email', label: t('Email address'), required: true, value: me?.email }, { name: 'roll_id', label: t('Exam roll'), placeholder: 'TN-EXAM-0001', hint: t('Printed on your admit card') }, { name: 'code', label: t('Application Code'), placeholder: 'TN-2026-0001', hint: t('Only if you do not have the roll') },
     { name: 'declaration', type: 'checkbox', required: true, wide: true, label: t('I understand: one attempt only, and leaving the screen can end my exam.') }], t('Check in and enter'), { id: w.id, more: link(t('Back'), 'examportal') })}</div></div>`);
 }
@@ -43,7 +43,7 @@ on({
 
 function waiting(el, r) {
   const w = r.window, live = r.paper_unlocked;
-  paint(el, h`<div class="auth-wrap" style="max-width:640px"><div class="card stack"><div><h2>${w.title}</h2>${facts(w)}</div>${live ? h`${note(t('The paper is open and the timer is running.'), 'ok')}${r.leave_count > 0 && note(t('You already left the screen once. Leaving again ends the exam.'), 'bad')}` : h`<div><b>${t('The exam starts in')}</b><div data-cd>${count(w.seconds_to_start)}</div></div>${note(t('You are checked in. The paper opens by itself at the start time. Keep this page open.'))}`}
+  paint(el, h`<div class="auth-wrap" style="max-width:640px"><div class="card stack"><div><h1>${w.title}</h1>${facts(w)}</div>${live ? h`${note(t('The paper is open and the timer is running.'), 'ok')}${r.leave_count > 0 && note(t('You already left the screen once. Leaving again ends the exam.'), 'bad')}` : h`<div><b>${t('The exam starts in')}</b><div data-cd>${count(w.seconds_to_start)}</div></div>${note(t('You are checked in. The paper opens by itself at the start time. Keep this page open.'))}`}
    <div class="row">${btn(t('Open exam paper'), 'exam.open', { cls: 'gold', off: !live })}${btn(t('Use another candidate'), 'exam.drop')}</div></div></div>`);
   if (!live) el.addEventListener('mounted', () => {
     const c = $('[data-cd]', el); let id = 0;
@@ -118,7 +118,7 @@ async function finish(auto, reason) {
 }
 function done(auto) {
   X.done = true; X.stop(); keep(null);
-  paint($('#app'), h`<div class="auth-wrap"><div class="card stack"><h2>${t('Your exam is submitted')}</h2>${auto && note(t('It was sent automatically because time ended or you left the exam screen.'), 'warn')}<p>${t('Your answers were received. Marks are confidential. HR will publish your selection status.')}</p><div class="row">${link(t('See my status'), 'checkin', 'btn gold')}${link(t('Home'), 'home')}</div></div></div>`); scrollTo(0, 0);
+  paint($('#app'), h`<div class="auth-wrap"><div class="card stack"><h1>${t('Your exam is submitted')}</h1>${auto && note(t('It was sent automatically because time ended or you left the exam screen.'), 'warn')}<p>${t('Your answers were received. Marks are confidential. HR will publish your selection status.')}</p><div class="row">${link(t('See my status'), 'checkin', 'btn gold')}${link(t('Home'), 'home')}</div></div></div>`); scrollTo(0, 0);
 }
 on({
   'exam.q': (b) => { const q = $('#q' + b.dataset.v); q.scrollIntoView({ block: 'center' }); q.focus({ preventScroll: true }); },

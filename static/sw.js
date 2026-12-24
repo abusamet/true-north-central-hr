@@ -1,6 +1,6 @@
 /* Offline shell. Pages are fetched from the network first. /api is never cached, so personal data stays off the disk. */
 const NAME = 'tnhr-__ASSET_VERSION__', V = '?v=__ASSET_VERSION__';
-const SHELL = ['/', '/static/css/tokens.css' + V, '/static/css/fonts.css' + V, '/static/css/app.css' + V, '/static/js/boot.js' + V, '/static/js/app.js' + V, '/static/js/core.js' + V, '/static/js/public.js' + V, '/static/js/bn.js' + V, '/static/fonts/public-sans.woff2', '/static/fonts/noto-sans-bengali.woff2', '/static/fonts/jetbrains-mono.woff2', '/static/icons/icon.svg'];
+const SHELL = ['/', '/static/css/tokens.css' + V, '/static/css/fonts.css' + V, '/static/css/app.css' + V, '/static/js/boot.js' + V, '/static/js/app.js' + V, '/static/js/core.js' + V, '/static/js/art.js' + V, '/static/js/public.js' + V, '/static/js/bn.js' + V, '/static/fonts/public-sans.woff2', '/static/fonts/noto-sans-bengali.woff2', '/static/fonts/jetbrains-mono.woff2', '/static/icons/icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('tnhr-') && x !== NAME).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

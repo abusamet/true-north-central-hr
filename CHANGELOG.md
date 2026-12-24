@@ -1,4 +1,12 @@
 # Changelog
+## Unreleased
+**Design check**
+- Twelve original illustrations for empty screens, the application-received screen and a new "Page not found" page.
+- An unknown address now says so. It used to show the home page without a word.
+- Every page has one main heading, so screen readers can announce where you are.
+- Empty lists no longer show a search box and filters with nothing to search.
+- Sign-in and QR errors say what to do next.
+
 ## v0.8.0 — 2026-12-22
 **New for staff**
 - Goals, recognition, 360° feedback and pulse surveys. Pulse needs 5 answers and feedback 3 before anything is shown.

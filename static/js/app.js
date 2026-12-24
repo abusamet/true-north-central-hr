@@ -9,7 +9,7 @@ const VIEWS = {
   mine: ['public', 'vMine', 'My applications', 1], profile: ['public', 'vProfile', 'My profile', 1], notices: ['public', 'vNotices', 'Notices'], org: ['public', 'vOrg', 'Organization'],
   login: ['auth', 'vLogin', 'Sign in'], password: ['auth', 'vChangePassword', 'Set a new password', 1],
   examportal: ['exam', 'vExamPortal', 'Online exam'], viva: ['portals', 'vViva', 'Viva panel'], examiner: ['portals', 'vExaminer', 'External examiner'], joining: ['portals', 'vJoining', 'Joining and onboarding'],
-  staff: ['staff', 'vStaff', 'Staff workspace', 1],
+  staff: ['staff', 'vStaff', 'Staff workspace', 1], missing: ['public', 'vMissing', 'Page not found'],
 };
 const ALIAS = { admin: 'staff/jobs', people: 'staff/employees', exam: 'examportal' };
 const MENU = [['home', 'home', 'Home'], ['jobs', 'case', 'Careers'], ['guest', 'user', 'Guest dashboard'], ['examportal', 'pen', 'Online exam'], ['checkin', 'check', 'Written test and status'], ['joining', 'doc', 'Joining and onboarding'], ['viva', 'mic', 'Viva panel'], ['examiner', 'shield', 'External examiner'], ['org', 'users', 'Organization'], ['notices', 'bell', 'Notices']];
@@ -23,7 +23,7 @@ function parse() {
   const g = raw.match(/^google(_error)?=(.*)$/); if (g) { history.replaceState(null, '', '#/login'); return { view: 'login', sub: g[1] ? 'gerror' : 'gticket', arg: g[2] }; }
   if (ALIAS[raw]) raw = ALIAS[raw];
   const [view, sub = '', arg = ''] = raw.split('/').map(decodeURIComponent);
-  return { view: VIEWS[view] ? view : 'home', sub, arg };
+  return { view: VIEWS[view] ? view : raw ? 'missing' : 'home', sub, arg };
 }
 
 /** Render the current address. A slow page never overwrites a newer one. */

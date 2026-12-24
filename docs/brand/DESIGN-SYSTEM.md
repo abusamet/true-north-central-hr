@@ -30,6 +30,9 @@ danger fills, secondary buttons, charts, overlays, and black versions of every t
 8. IDs and codes use `code()`, which sets JetBrains Mono.
 9. A balance or total shows its pending part beside it, with class `pend`.
 10. Motion uses the three duration tokens, moves only position and opacity, and stops with the reduced-motion setting. Tilt is 8° at most, for a mouse only. No WebGL.
+11. Illustrations: `static/js/art.js` holds one original set. Use them on empty, finished and not-found screens only, through
+    `empty(title, text, action, 'name')`. One gold part each, rounded navy line, colours from tokens. None may look like a compass
+    or the logo. Leave them out of forms, tables, dashboards, exams and small panels.
 
 ## Old files
 

@@ -1,4 +1,5 @@
 // Shared browser core: safe templates, API client, forms, dialogs, lists, language and documents.
+import { art } from './art.js?v=__ASSET_VERSION__';
 // Every value placed in h`...` is escaped unless it is itself an h`...` result.
 
 export const S = { me: null, token: read('tnhr_token') || '', lang: document.documentElement.lang === 'bn' ? 'bn' : 'en', digits: read('tnhr_digits') === 'en' ? 'en' : 'bn', route: { view: 'home', sub: '', arg: '' } };
@@ -65,7 +66,8 @@ const TONE = { ok: ['Active', 'Approved', 'Paid', 'Hired', 'Completed', 'Publish
 /** A status label. Good, waiting and refused each have their own icon shape, so colour is never the only sign. */
 export const pill = (s, tone) => { const k = tone || Object.keys(TONE).find((x) => TONE[x].includes(s)) || ''; return s ? h`<span class="pill ${k}">${ICONS[k] && icon(k)}${t(s)}</span>` : ''; };
 export const code = (s) => h`<span class="code">${s}</span>`;
-export const empty = (title, text, action) => h`<div class="empty"><b>${title}</b>${text && h`<p>${text}</p>`}${action}</div>`;
+/** An empty screen. `pic` names an illustration in art.js; leave it out inside small panels. */
+export const empty = (title, text, action, pic) => h`<div class="empty">${pic && raw(art(pic))}<b>${title}</b>${text && h`<p>${text}</p>`}${action}</div>`;
 export const note = (text, tone = '') => h`<div class="note ${tone}" role="${tone === 'bad' ? 'alert' : 'status'}">${ICONS[tone] && icon(tone)}<div>${text}</div></div>`;
 export const pipe = (status) => h`<ol class="pipe" aria-label="${t('Progress')}">${STAGES.map((s, i) => { const at = STAGES.indexOf(status); return h`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}>${t(s)}</li>`; })}</ol>`;
 export const btn = (label, act, o = {}) => h`<button type="button" class="btn ${o.cls || 'ghost'}" data-act="${act}" data-id="${o.id ?? ''}" data-v="${o.v ?? ''}" ${o.aria ? h`aria-label="${o.aria}"` : ''} ${o.off ? raw('disabled') : ''}>${o.icon ? icon(o.icon) : ''}${label}</button>`;
@@ -218,7 +220,7 @@ export const table = (cols, rows, o = {}) => h`<div class="tblwrap"><table class
  */
 export function list(spec) {
   const st = (LISTS[spec.key] = { q: '', f: {}, page: 1, sel: new Set(), ...(LISTS[spec.key] ? { q: LISTS[spec.key].q, f: LISTS[spec.key].f } : {}), spec });
-  return h`<div class="stack" data-list="${spec.key}"><div class="toolbar">
+  return h`<div class="stack" data-list="${spec.key}"><div class="toolbar" ${spec.rows.length ? '' : raw('hidden')}>
     <input type="search" value="${st.q}" placeholder="${t('Search this list')}" aria-label="${t('Search this list')}" data-input="l.q">
     ${(spec.filters || []).map((f) => h`<select data-change="l.f" data-v="${f.name}" aria-label="${f.label}"><option value="">${f.label}</option>${f.options.map((o) => h`<option value="${o}" ${st.f[f.name] === o ? raw('selected') : ''}>${t(o)}</option>`)}</select>`)}
     <span data-saved class="row">${savedRow(spec.key)}</span></div><div data-rows>${listRows(st)}</div></div>`;
