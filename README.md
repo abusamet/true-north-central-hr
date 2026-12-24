@@ -5,7 +5,7 @@
 <p align="center">
 <img src="https://img.shields.io/badge/license-MIT-c9a227" alt="MIT">
 <img src="https://img.shields.io/badge/python-3.11%2B-0a1f44" alt="Python">
-<img src="https://img.shields.io/badge/version-v0.8.0-c9a227" alt="Version">
+<img src="https://img.shields.io/badge/version-v0.8.1-c9a227" alt="Version">
 <img src="https://img.shields.io/badge/PRs-welcome-137a4b" alt="PRs welcome">
 </p>
 
@@ -194,7 +194,7 @@ Run it behind a reverse proxy that provides HTTPS. Set `TNHR_TRUST_PROXY=1` only
 
 ## Going back to the previous version
 1. In the app, open **Settings → Backup** and download a backup. Also copy `data.sqlite3` with the app stopped.
-2. `git checkout brand/backup-pre-v2` returns the code to v0.7.0; `git checkout backup/pre-improvement-2026-12-23`
+2. `git checkout v0.8.0` returns the code to v0.8.0; `git checkout brand/backup-pre-v2` returns it to v0.7.0; `git checkout backup/pre-improvement-2026-12-23`
    returns it to v0.6.0.
 3. Start it with the database copy you made **before** upgrading. New versions only add tables and columns,
    but the older versions have not been tested against an upgraded database.
