@@ -221,7 +221,7 @@ class StaffRoutes(Insights, GrowthRoutes):
             if not emp: return J({"error":"No employee record linked to your account"},400)
             company = emp["company"]
             if not verify_qr_token(str(data.get("token","")).split("|")[-1],company,today,get_setting(c,"qr_secret")):
-                return J({"error":"Invalid or expired QR token (rotates daily)"},403)
+                return J({"error":"This QR code is old. It changes every day, so scan today's code at the office."},403)
             geo = geofence_check(data.get("lat"),data.get("lng"),float(get_setting(c,"office_lat")),
                                  float(get_setting(c,"office_lng")),float(get_setting(c,"geofence_radius_m")))
             if not geo["ok"] and not data.get("override_reason"):

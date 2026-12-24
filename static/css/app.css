@@ -16,7 +16,7 @@ html[lang=bn] body{line-height:1.7}
 code,.code,.secret{font-family:var(--tn-font-mono),var(--tn-font-bn)}.code{font-size:.94em;letter-spacing:0}
 h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.015em;text-wrap:balance;font-weight:700;color:var(--tn-text-heading)}
 html[lang=bn] :is(h1,h2,h3,h4){letter-spacing:0;line-height:1.5}
-h2{font-size:var(--tn-text-xl)}h3,h2.h3{font-size:var(--tn-text-lg)}h4,h3.h4{font-size:var(--tn-text-sm)}
+h1,h2{font-size:var(--tn-text-xl)}h3,h2.h3{font-size:var(--tn-text-lg)}h4,h3.h4,h2.h4{font-size:var(--tn-text-sm)}
 p{margin:0 0 10px;max-width:72ch}a{color:var(--tn-text-link)}
 ul,ol{margin:0;padding-left:20px}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -48,7 +48,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .link{border:0;background:none;color:var(--tn-text-link);font-weight:600;padding:10px 0;min-height:44px;text-align:left;text-decoration:none}
 .link:hover{text-decoration:underline}
 .card{background:var(--tn-bg-surface);border:1px solid var(--tn-border-subtle);border-radius:var(--tn-radius-lg);padding:20px;box-shadow:var(--tn-shadow-md);min-width:0}
-.card>h3{margin-bottom:10px}
+.card>:is(h3,h2.h3){margin-bottom:10px}
 .stack{display:grid;gap:var(--gap);min-width:0}.stack>*{min-width:0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .between{justify-content:space-between}
@@ -84,8 +84,9 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0;font-weight:60
 .note{padding:13px 16px;border-radius:var(--tn-radius-sm);background:var(--tn-bg-sunken);border:1px solid var(--tn-border-subtle)}
 .note.ok{background:var(--tn-success-bg);color:var(--tn-success-text)}.note.bad{background:var(--tn-danger-bg);color:var(--tn-danger-text)}.note.warn{background:var(--tn-warning-bg);border-color:var(--tn-warning-border);color:var(--tn-warning-text)}
 .note p:last-child{margin:0}
+.art{display:block;margin:0 auto 14px;width:160px;height:120px}.art *{stroke-linecap:round;stroke-linejoin:round}.art .s{fill:var(--tn-action-alt-bg)}.art .p,.art .g,.art .l{stroke:var(--tn-text-heading);stroke-width:2.5}.art .p{fill:var(--tn-bg-surface)}.art .g{fill:var(--tn-accent-fill)}.art .l{fill:none}.art .t{stroke-width:2;stroke:var(--tn-chart-series)}
 .empty{text-align:center;padding:34px 18px;color:var(--tn-text-muted)}
-.empty b{display:block;color:var(--tn-text-primary);font-size:16px;margin-bottom:4px}.empty p{margin:0 auto 14px}
+.empty.lost{min-height:70vh}.empty b{display:block;color:var(--tn-text-primary);font-size:16px;margin-bottom:4px}.empty p{margin:0 auto 14px}
 .stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(160px,46%),1fr))}
 .stat{container-type:inline-size;background:var(--tn-bg-surface);border:1px solid var(--tn-border-subtle);border-radius:var(--tn-radius-lg);padding:16px;box-shadow:var(--tn-shadow-md);color:var(--tn-text-muted);font-size:var(--tn-text-sm);text-align:left;text-decoration:none;min-width:0}
 .stat b{display:block;color:var(--tn-text-primary);font-size:clamp(14px,12.4cqi,28px);line-height:1.3;font-weight:700;overflow-wrap:anywhere}
@@ -200,11 +201,11 @@ html[lang=bn] .hero2 h1{line-height:1.4;letter-spacing:0;font-size:clamp(28px,4.
 .cap-list h3{margin-bottom:8px}.cap-list p{color:var(--tn-text-muted);margin:0}
 .tint{background:var(--tn-bg-sunken)}
 /* careers */
-.jobs-lay{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:18px;align-items:start}
+.jobs-lay{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:18px;align-items:start}.jobs-lay:has(.job-list>.empty){grid-template-columns:1fr}
 .job-list{display:grid;gap:10px;perspective:1000px}
 .job-card{display:block;width:100%;text-align:left;background:var(--tn-bg-surface);border:1px solid var(--tn-border-subtle);border-radius:var(--tn-radius-lg);padding:15px 17px;box-shadow:var(--tn-shadow-md)}
 .job-card[aria-current=true]{border-color:var(--tn-accent-text-safe);box-shadow:0 0 0 1px var(--tn-accent-text-safe),var(--tn-shadow-md)}
-.job-card h3{margin:2px 0 4px}
+.job-card :is(h3,h2.h3){margin:2px 0 4px}
 .job-detail{position:sticky;top:calc(var(--head) + 14px)}
 .job-detail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:18px 0}
 dt{color:var(--tn-text-muted);font-size:var(--tn-text-sm)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
@@ -316,7 +317,7 @@ aside svg.i{width:18px;height:18px}
  .orbit.paused *{animation-play-state:paused!important}
  .motion .tilt:hover{box-shadow:var(--tn-shadow-lg)}
  .motion .tilt.live{transition:box-shadow var(--tn-duration-base);transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateZ(6px)}
- .motion .tilt.live .ic{transform:translateZ(16px)}.motion .tilt.live h3{transform:translateZ(10px)}.motion .tilt.live .go{transform:translateZ(12px)}
+ .motion .tilt.live .ic{transform:translateZ(16px)}.motion .tilt.live :is(h3,h2.h3){transform:translateZ(10px)}.motion .tilt.live .go{transform:translateZ(12px)}
  .portal-card :is(.ic,h3,.go){transition:transform var(--tn-duration-base) var(--tn-ease)}
  @supports (animation-timeline:scroll()){body>header::after{content:"";position:absolute;inset:auto 0 -2px;height:2px;background:var(--tn-accent);transform-origin:left;animation:bar linear both;animation-timeline:scroll()}}
  ::view-transition-old(root){animation:fade var(--tn-duration-fast) ease-out reverse both}::view-transition-new(root){animation:page var(--tn-duration-slow) var(--tn-ease) both}

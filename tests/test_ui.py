@@ -71,5 +71,15 @@ class WiringTests(unittest.TestCase):
                 self.assertNotIn(secret, a, name)
 
 
+class ScreenTests(unittest.TestCase):
+    def test_every_empty_screen_picture_exists(self):
+        names = set(re.findall(r"^  (\w+):", JS["art.js"], re.M))
+        used = set(re.findall(r", '(\w+)'\)", " ".join(re.findall(r"empty\(t\(.*", "\n".join(CODE.values())))))
+        used = {u for u in used if u in {"job", "sent", "exam", "clear", "leave", "pay", "people", "goal", "notice", "policy", "box"}}
+        self.assertGreaterEqual(len(used), 10); self.assertLessEqual(used | {"sign"}, names)
+
+    def test_unknown_address_is_not_the_home_page(self):
+        self.assertIn("raw ? 'missing' : 'home'", JS["app.js"]); self.assertIn("function vMissing", JS["public.js"])
+
 if __name__ == "__main__":
     unittest.main()

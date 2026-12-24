@@ -469,7 +469,7 @@ class PublicRoutes(McpRoutes):
             return self.send_json({"id": cur.lastrowid})
         if path == "/api/panel/login" and method == "POST":
             r = self.code_login(c, "panelists", data.get("code"), data.get("passcode", ""))
-            if not r: return self.send_json({"error": "Invalid panelist ID or passcode"}, 401)
+            if not r: return self.send_json({"error": "This panel ID and passcode do not match. Check both, or ask HR for a new passcode."}, 401)
             tok = secrets.token_urlsafe(32)
             c.execute("INSERT INTO panel_sessions(token,panelist_id,created) VALUES(?,?,?)", (tok, r["id"], time.time()))
             c.commit()
@@ -510,7 +510,7 @@ class PublicRoutes(McpRoutes):
             return self.send_json({"id": cur.lastrowid, "code": code, "passcode": passcode, "note": "Shown once. Share it privately."})
         if path == "/api/examiner/login" and method == "POST":
             r = self.code_login(c, "examiners", data.get("code"), data.get("passcode", ""))
-            if not r: return self.send_json({"error": "Invalid examiner ID or passcode"}, 401)
+            if not r: return self.send_json({"error": "This examiner ID and passcode do not match. Check both, or ask HR for a new passcode."}, 401)
             tok = secrets.token_urlsafe(32)
             c.execute("INSERT INTO examiner_sessions(token,examiner_id,created) VALUES(?,?,?)", (tok, r["id"], time.time()))
             c.commit()
@@ -1019,7 +1019,7 @@ class PublicRoutes(McpRoutes):
                     c.execute(f"INSERT INTO {sess}(token,{col},created) VALUES(?,?,?)", (tok, g["id"], time.time())); c.commit()
                     return self.send_json({"kind": kind, "token": tok, "user": {"code": g["code"], "name": g["name"]}})
         note_failure("login", ident, self.client_ip())
-        return self.send_json({"error": "Invalid User ID/email or password"}, 401)
+        return self.send_json({"error": "The user ID or email and the password do not match. Check both and try again."}, 401)
 
     def google_callback(self, c, qs):
         """Google sends the browser back here with a code. Only existing active accounts may sign in."""
