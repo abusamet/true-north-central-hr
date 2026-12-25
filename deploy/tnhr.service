@@ -1,0 +1,28 @@
+[Unit]
+Description=True North Central HR
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tnhr
+Group=tnhr
+EnvironmentFile=/etc/tnhr.env
+WorkingDirectory=/opt/true-north-central-hr
+ExecStart=/usr/bin/python3 -B app.py
+Restart=on-failure
+RestartSec=3
+StateDirectory=tnhr
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -69,7 +69,7 @@ export const code = (s) => h`<span class="code">${s}</span>`;
 /** An empty screen. `pic` names an illustration in art.js; leave it out inside small panels. */
 export const empty = (title, text, action, pic) => h`<div class="empty">${pic && raw(art(pic))}<b>${title}</b>${text && h`<p>${text}</p>`}${action}</div>`;
 export const note = (text, tone = '') => h`<div class="note ${tone}" role="${tone === 'bad' ? 'alert' : 'status'}">${ICONS[tone] && icon(tone)}<div>${text}</div></div>`;
-export const pipe = (status) => h`<ol class="pipe" aria-label="${t('Progress')}">${STAGES.map((s, i) => { const at = STAGES.indexOf(status); return h`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}>${t(s)}</li>`; })}</ol>`;
+export const pipe = (status) => h`<ol class="pipe" tabindex="0" aria-label="${t('Progress')}">${STAGES.map((s, i) => { const at = STAGES.indexOf(status); return h`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}>${t(s)}</li>`; })}</ol>`;
 export const btn = (label, act, o = {}) => h`<button type="button" class="btn ${o.cls || 'ghost'}" data-act="${act}" data-id="${o.id ?? ''}" data-v="${o.v ?? ''}" ${o.aria ? h`aria-label="${o.aria}"` : ''} ${o.off ? raw('disabled') : ''}>${o.icon ? icon(o.icon) : ''}${label}</button>`;
 export const link = (label, href, cls = 'btn ghost') => h`<a class="${cls}" href="#/${href}">${label}</a>`;
 export const kv = (pairs) => h`<dl class="kv">${pairs.filter((p) => p).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v === '' || v === null || v === undefined ? '—' : v}</dd></div>`)}</dl>`;
@@ -133,7 +133,7 @@ export function field(f) {
   return h`<div class="f ${f.wide || f.type === 'textarea' ? 'wide' : ''}"><label for="${id}"><span class="lab">${f.label}${f.required && h` <span class="req" aria-hidden="true">*</span>`}</span></label>${c}${f.hint && h`<small>${f.hint}</small>`}</div>`;
 }
 export const fields = (list) => h`<div class="fields">${list.filter(Boolean).map(field)}</div>`;
-export const form = (name, list, submit, o = {}) => h`<form data-form="${name}" novalidate class="stack" ${o.id ? h`data-id="${o.id}"` : ''}><div class="form-msg"></div>${fields(list)}<div class="row"><button class="btn ${o.cls || 'gold'}">${submit}</button>${o.more}</div></form>`;
+export const form = (name, list, submit, o = {}) => h`<form data-form="${name}" novalidate class="stack" ${o.id ? h`data-id="${o.id}"` : ''}><div class="form-msg"></div>${fields(list)}<div class="row"><button class="btn ${o.cls || 'main'}">${submit}</button>${o.more}</div></form>`;
 on({ csvfile: async (i) => { if (i.files[0]) i.form.elements[i.dataset.v].value = await i.files[0].text(); }, pw: (b) => { const i = $('input', b.parentElement); i.type = i.type === 'password' ? 'text' : 'password'; } });
 export function formData(f) {
   const out = {};
@@ -172,17 +172,17 @@ export function dialog({ title, body, foot, cls = '', ready }) {
     document.body.append(d); d.showModal(); ready?.(d, close);
   });
 }
-export const ask = (title, text, o = {}) => dialog({ title, body: h`<div class="d-body"><p>${text}</p></div>`, foot: h`<div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Cancel')}</button><button type="button" class="btn ${o.danger ? 'danger' : 'gold'}" data-close="1">${o.yes || t('Confirm')}</button></div>` }).then((v) => v === '1');
+export const ask = (title, text, o = {}) => dialog({ title, body: h`<div class="d-body"><p>${text}</p></div>`, foot: h`<div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Cancel')}</button><button type="button" class="btn ${o.danger ? 'danger' : 'main'}" data-close="1">${o.yes || t('Confirm')}</button></div>` }).then((v) => v === '1');
 /** Form in a dialog. `save(data)` runs on submit; its error is shown inside the dialog. */
 export function formDialog({ title, intro, list, submit, save: act, cls, danger }) {
   return dialog({
-    title, cls, body: h`<form data-form="_dialog" novalidate style="display:contents"><div class="d-body stack">${intro && h`<p class="mut">${intro}</p>`}<div class="form-msg"></div>${fields(list)}</div><div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Cancel')}</button><button class="btn ${danger ? 'danger' : 'gold'}">${submit || t('Save')}</button></div></form>`,
+    title, cls, body: h`<form data-form="_dialog" novalidate style="display:contents"><div class="d-body stack">${intro && h`<p class="mut">${intro}</p>`}<div class="form-msg"></div>${fields(list)}</div><div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Cancel')}</button><button class="btn ${danger ? 'danger' : 'main'}">${submit || t('Save')}</button></div></form>`,
     ready: (d, close) => { $('form', d)._save = async (data) => close((await act(data)) ?? true); $('input,select,textarea', d)?.focus(); },
   });
 }
 on({ _dialog: (f, data) => f._save(data) });
 /** Show a one-time secret. It cannot be read again after closing. */
-export const showSecret = (title, items, text) => dialog({ title, body: h`<div class="d-body stack"><p>${text || t('This is shown only once. Copy it now and share it privately.')}</p>${items.map(([k, v]) => h`<div><span class="lab">${k}</span><div class="secret">${v}</div></div>`)}</div>`, foot: h`<div class="d-foot"><button type="button" class="btn gold" data-x>${t('I have copied it')}</button></div>` });
+export const showSecret = (title, items, text) => dialog({ title, body: h`<div class="d-body stack"><p>${text || t('This is shown only once. Copy it now and share it privately.')}</p>${items.map(([k, v]) => h`<div><span class="lab">${k}</span><div class="secret">${v}</div></div>`)}</div>`, foot: h`<div class="d-foot"><button type="button" class="btn main" data-x>${t('I have copied it')}</button></div>` });
 export function toast(msg, { bad, undo } = {}) {
   let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); if (box.showPopover) box.popover = 'manual'; document.body.append(box); }
   const el = document.createElement('div'); el.className = 'toast' + (bad ? ' bad' : ''); if (bad) el.role = 'alert';
@@ -190,6 +190,12 @@ export function toast(msg, { bad, undo } = {}) {
   $('button', el)?.addEventListener('click', async () => { el.remove(); try { await undo(); toast(t('Undone')); refresh(); } catch (e) { toast(e.message, { bad: true }); } });
   box.append(el); if (box.showPopover) { try { box.hidePopover(); } catch { /* not open */ } box.showPopover(); } // above open dialogs
   setTimeout(() => el.remove(), undo ? 9000 : bad ? 7000 : 4000);
+}
+
+/** Show a decision at once: the row fades while the server answers, and comes back if it refuses. The message still waits for the answer. */
+export async function optimistic(el, work) {
+  const row = el.closest('tr,.item,.card'); row?.classList.add('going');
+  try { return await work(); } catch (e) { row?.classList.remove('going'); throw e; }
 }
 
 // ---------- documents and downloads ----------
@@ -201,7 +207,7 @@ export async function openDoc(path, o = {}) {
   if (html.includes('data-qr=')) { const { qrSvg } = await import('./qr.js?v=__ASSET_VERSION__'); html = html.replace(/data-qr="([^"]+)">[^<]*(<br>[^<]*)?</g, (m, v) => `style="border:0">${qrSvg(new DOMParser().parseFromString(v, 'text/html').body.textContent)}<`); }
   return dialog({
     title: t('Document'), cls: 'doc', body: h`<iframe title="${t('Document')}"></iframe>`,
-    foot: h`<div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Close')}</button><button type="button" class="btn gold" data-prn>${t('Print or save PDF')}</button></div>`,
+    foot: h`<div class="d-foot"><button type="button" class="btn ghost" data-x>${t('Close')}</button><button type="button" class="btn main" data-prn>${t('Print or save PDF')}</button></div>`,
     ready: (d) => { const f = $('iframe', d); f.srcdoc = html.replace('</head>', '<style>.printbtn{display:none}body{padding:22px}@media print{body{padding:0}}</style></head>'); $('[data-prn]', d).onclick = async () => { await fontsIn(f.contentDocument); f.contentWindow.focus(); f.contentWindow.print(); }; },
   });
 }
@@ -234,7 +240,7 @@ function listRows(st) {
   if (!hits.length) return empty(t('No matches'), t('Try a different search or clear the filters.'), btn(t('Clear filters'), 'l.clear'));
   const part = hits.slice(0, size * st.page), sel = spec.bulk && { h: '', sel: true, v: (r) => h`<input type="checkbox" data-change="l.sel" value="${r.id}" aria-label="${t('Select')} ${spec.name?.(r) || r.id}" ${st.sel.has(+r.id) ? raw('checked') : ''}>` };
   return h`${table(sel ? [sel, ...spec.cols] : spec.cols, part)}<p class="mut" style="margin-top:8px">${t('Showing {a} of {b}', { a: num(part.length), b: num(hits.length) })} ${part.length < hits.length && btn(t('Show more'), 'l.more', { cls: 'ghost small' })}</p>
-   ${spec.bulk && h`<div class="bulk" ${st.sel.size ? '' : raw('hidden')}><b data-n>${t('{n} selected', { n: num(st.sel.size) })}</b>${spec.bulk.map((b) => btn(b.label, b.act, { cls: b.cls || 'gold', v: spec.key }))}<button type="button" class="btn ghost" data-act="l.none">${t('Clear')}</button></div>`}`;
+   ${spec.bulk && h`<div class="bulk" ${st.sel.size ? '' : raw('hidden')}><b data-n>${t('{n} selected', { n: num(st.sel.size) })}</b>${spec.bulk.map((b) => btn(b.label, b.act, { cls: b.cls || 'main', v: spec.key }))}<button type="button" class="btn ghost" data-act="l.none">${t('Clear')}</button></div>`}`;
 }
 const lst = (el) => { const box = el.closest('[data-list]'); return [LISTS[box.dataset.list], box]; };
 const redraw = (el, keep) => { const [st, box] = lst(el); if (!keep) st.page = 1; paint($('[data-rows]', box), listRows(st)); };

@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+import tests._db  # noqa: E402,F401  (keeps the real database out of reach)
 from check_colours import problems  # noqa: E402
 from tnhr.brand import token  # noqa: E402
 from tnhr.integrations import email_html  # noqa: E402

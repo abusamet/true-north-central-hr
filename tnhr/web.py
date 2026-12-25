@@ -1,6 +1,6 @@
 """HTTP plumbing: request parsing, responses, compression, caching, static files and errors."""
 from __future__ import annotations
-import gzip, hashlib, json, logging, mimetypes, os, re, secrets, sqlite3, time
+import gzip, hashlib, html, json, logging, mimetypes, os, re, secrets, sqlite3, time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -18,7 +18,7 @@ MAX_BACKUP_BODY = 64 * 1024 * 1024
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
-_STATIC_CACHE: dict[str, tuple[float, bytes, bytes, str]] = {}
+_STATIC_CACHE: dict[str, tuple[tuple[float, str], bytes, bytes, str]] = {}
 
 
 class FriendlyError(Exception):
@@ -29,8 +29,19 @@ class FriendlyError(Exception):
         self.message, self.code, self.extra = message, code, extra
 
 
+_VERSION: tuple[float, str] = (0.0, "")
+
+
 def asset_version() -> str:
-    """Short hash of all static files, used to bust caches after an update."""
+    """Short hash of all static files, used to bust caches after an update. Checked at most once a second."""
+    global _VERSION
+    if time.monotonic() - _VERSION[0] < 1 and _VERSION[1]:
+        return _VERSION[1]
+    _VERSION = (time.monotonic(), _asset_hash())
+    return _VERSION[1]
+
+
+def _asset_hash() -> str:
     stamp = "".join(f"{p.relative_to(STATIC)}{p.stat().st_mtime_ns}" for p in sorted(STATIC.rglob("*")) if p.is_file())
     return hashlib.sha256(stamp.encode()).hexdigest()[:10]
 
@@ -81,11 +92,15 @@ class WebBase(BaseHTTPRequestHandler):
         if STATIC.resolve() not in path.parents or not path.is_file():
             return False
         mtime = path.stat().st_mtime
+        # A page and its modules must carry one version. If any file changed, a file that did not change is stamped again too,
+        # or the browser would load core.js twice under two addresses.
+        stamped = path.suffix in (".html", ".js", ".webmanifest")
+        mtime = (mtime, asset_version() if stamped else "")
         hit = _STATIC_CACHE.get(rel)
         if not hit or hit[0] != mtime:
             raw = path.read_bytes()
-            if path.suffix in (".html", ".js", ".webmanifest"):
-                raw = raw.replace(b"__ASSET_VERSION__", asset_version().encode()).replace(b"__APP_VERSION__", __version__.encode()).replace(b"__THEME_COLOR__", token("bg-chrome").encode())
+            if stamped:
+                raw = raw.replace(b"__ASSET_VERSION__", asset_version().encode()).replace(b"__APP_VERSION__", __version__.encode()).replace(b"__THEME_COLOR__", token("bg-chrome").encode()).replace(b"__PUBLIC_URL__", html.escape(os.environ.get("TNHR_PUBLIC_URL", "").rstrip("/")).encode())
             hit = _STATIC_CACHE[rel] = (mtime, raw, gzip.compress(raw, 9, mtime=0), '"' + hashlib.sha256(raw).hexdigest()[:20] + '"')
         _, raw, packed, etag = hit
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"

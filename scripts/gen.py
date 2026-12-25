@@ -1,9 +1,11 @@
 import math, json
 exec(open('scripts/build_tokens.py').read().split("NAVY = ")[0])
 
-NAVY='#0a1f44'; GOLD='#c9a227'
+# True North Digital brand v1.0
+NAVY='#0a1428'; GOLD='#ffc247'; MINT='#36e6b4'
 NL,NC,NH = oklch(NAVY)
 GL,GC,GH = oklch(GOLD)
+ML,MC,MH = oklch(MINT)
 
 def in_gamut(L,C,H):
     A=C*math.cos(math.radians(H)); B=C*math.sin(math.radians(H))
@@ -25,13 +27,15 @@ def fit(L,C,H):
         else: hi=mid
     return from_oklch(L,lo,H)
 
-# L ladders: brand hex pinned at navy-900 and gold-500
+# L ladders: brand hex pinned at navy-900, gold-500 and mint-500
 NAVY_L={50:0.970,100:0.935,200:0.875,300:0.800,400:0.715,500:0.620,
-        600:0.520,700:0.420,800:0.330,900:NL,950:0.175}
-NAVY_W={50:0.18,100:0.30,200:0.48,300:0.66,400:0.82,500:0.95,
-        600:1.05,700:1.10,800:1.08,900:1.00,950:0.90}
-GOLD_L={50:0.975,100:0.945,200:0.895,300:0.828,400:0.778,500:GL,
-        600:0.645,700:0.545,800:0.445,900:0.345}
+        600:0.500,700:0.375,800:0.275,900:NL,950:0.150}
+NAVY_W={50:0.20,100:0.36,200:0.60,300:0.90,400:1.15,500:1.35,
+        600:1.50,700:1.55,800:1.30,900:1.00,950:0.80}
+GOLD_L={50:0.982,100:0.960,200:0.930,300:0.905,400:0.880,500:GL,
+        600:0.690,700:0.535,800:0.440,900:0.340}
+MINT_L={50:0.982,100:0.960,200:0.930,300:0.900,400:0.865,500:ML,
+        600:0.660,700:0.510,800:0.420,900:0.330}
 GOLD_W={50:0.14,100:0.26,200:0.46,300:0.70,400:0.86,500:1.00,
         600:1.00,700:0.96,800:0.88,900:0.78}
 # neutrals: navy-tinted, very low chroma
@@ -41,6 +45,7 @@ NEU_C=0.0085
 
 navy={k: (NAVY if k==900 else fit(v, NC*NAVY_W[k], NH)) for k,v in NAVY_L.items()}
 gold={k: (GOLD if k==500 else fit(v, GC*GOLD_W[k], GH)) for k,v in GOLD_L.items()}
+mint={k: (MINT if k==500 else fit(v, MC*GOLD_W[k], MH)) for k,v in MINT_L.items()}
 neu ={k: ('#ffffff' if k==0 else fit(v, NEU_C*(1.0 if 0.2<v<0.95 else 0.5), NH)) for k,v in NEU_L.items()}
 
 # semantic hues chosen to sit beside navy/gold without colliding with gold (H~90)
@@ -71,10 +76,10 @@ for name,H in SEM.items():
     tx_d = pick_text(H,C,bg_d,5.2,dark=True)
     sem_dark[name]={'bg':bg_d,'border':bd_d,'text':tx_d}
 
-out={'navy':navy,'gold':gold,'neutral':neu,'sem_light':sem_light,'sem_dark':sem_dark}
+out={'navy':navy,'gold':gold,'mint':mint,'neutral':neu,'sem_light':sem_light,'sem_dark':sem_dark}
 json.dump(out, open('tokens.json','w'), indent=2)
 
-for label,d in (('NAVY',navy),('GOLD',gold),('NEUTRAL',neu)):
+for label,d in (('NAVY',navy),('GOLD',gold),('MINT',mint),('NEUTRAL',neu)):
     print(label, ' '.join(f'{k}:{v}' for k,v in d.items()))
 print()
 for name in SEM:

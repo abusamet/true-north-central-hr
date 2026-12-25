@@ -56,8 +56,8 @@ def contrast(h1,h2):
     hi,lo = max(a,b), min(a,b)
     return (hi+0.05)/(lo+0.05)
 
-NAVY = '#0a1f44'
-GOLD = '#c9a227'
+NAVY = '#0a1428'
+GOLD = '#ffc247'
 for name,hx in (('NAVY',NAVY),('GOLD',GOLD)):
     L,C,H = oklch(hx)
     print(f'{name} {hx}  OKLCH L={L:.4f} C={C:.4f} H={H:.1f}  relLum={rel_lum(hx):.5f}')

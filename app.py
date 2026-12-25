@@ -93,7 +93,10 @@ def main() -> None:
         return
     if os.environ.get("TNHR_AUTOMATION") == "1":
         _scheduler()
-    print(f"True North Central HR -> http://{HOST}:{PORT}  (sandbox demo)", flush=True)
+    c = db(); demo = demo_active(c); c.close()
+    print(f"True North Central HR -> http://{HOST}:{PORT}{'  (sandbox demo)' if demo else ''}", flush=True)
+    if demo and HOST not in ("127.0.0.1", "localhost", "::1"):
+        log.warning("Demo accounts with published passwords are active and this server accepts other machines. See TNHR_DEMO in .env.example.")
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     try:

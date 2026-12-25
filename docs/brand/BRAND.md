@@ -15,19 +15,22 @@
 
 The first is recommended because every part of it can be shown in the product today.
 
-## The compass idea
+## Colours and type: brand v1.0
 
-A compass does not decide for you; it shows where you stand. In the product this becomes: progress is always visible,
-the next step is always named, and pending amounts sit beside the balance.
+| | Value | Use |
+|---|---|---|
+| Navy | `#0A1428` | Headers, headings, dark theme |
+| Mint | `#36E6B4` | Main actions and accents. As text only on navy; on light surfaces use mint-700 |
+| Gold | `#FFC247` | Highlights: badges, today, the current step, the exam timer |
 
-Motifs in use: the slow compass orbit on the career home page and the small needle on loading screens. They are
-decoration, **not the logo**, and must never be used as one. Nothing moves on payroll or exam screens except the timer.
+Sora for headings, Inter for text, JetBrains Mono for codes and IDs, Noto Sans Bengali for Bangla. This replaces the navy
+`#0a1f44`, gold `#c9a227` and Public Sans of v0.8.
 
 ## Logo
 
-**Blocked: the original navy and gold compass file has not been supplied.** Until it is, the name appears as text and the
-app icon stays the plain "TN" lettermark. Nobody may redraw, trace from a screenshot, or replace the compass.
-Send the original (SVG, PDF or AI if it exists, otherwise the largest PNG) to continue with Gate 4.
+**Waiting for the owner's star-needle logo file** (SVG, PDF or AI if it exists, otherwise the largest PNG). Until it is here, the
+name appears as text and the app icon stays a plain "TN" lettermark. Nobody may redraw, trace or replace the mark, and no
+decoration may look like a compass, a star or a needle.
 
 ## Voice
 

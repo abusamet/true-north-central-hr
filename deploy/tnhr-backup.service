@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily backup of True North Central HR
+
+[Service]
+Type=oneshot
+User=tnhr
+Group=tnhr
+EnvironmentFile=/etc/tnhr.env
+WorkingDirectory=/opt/true-north-central-hr
+UMask=0077
+ExecStart=/bin/sh -c 'mkdir -p /var/lib/tnhr/backups && /usr/bin/python3 -B app.py --backup "/var/lib/tnhr/backups/$(date +%%F-%%H%%M%%S).sqlite3" && find /var/lib/tnhr/backups -name "*.sqlite3" -mtime +14 -delete'

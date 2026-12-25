@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("TNHR_DB", os.path.join(tempfile.mkdtemp(), "test.sqlite3"))
+import tests._db  # noqa: F401  (keeps the real database out of reach)
 import app
 from tnhr import integrations, storage
 from tnhr.services import Services

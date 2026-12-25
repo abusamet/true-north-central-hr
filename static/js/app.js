@@ -66,8 +66,16 @@ function chrome() {
   $('.skip').textContent = t('Skip to content'); $('#burger').setAttribute('aria-label', t('Open menu'));
 }
 function badge() { const b = $('#bellnum'); if (b) { b.hidden = !unread; b.textContent = num(Math.min(unread, 99)); } }
-async function pollBell() { if (!isStaff() || document.hidden || !navigator.onLine) return; try { unread = (await api('/api/staff/notifications')).unread; badge(); } catch { /* shown on next poll */ } }
-setInterval(pollBell, 60000);
+async function pollBell() { if (!isStaff() || document.hidden || !navigator.onLine) return; 
+  try { const d = await api('/api/staff/notifications'), now = JSON.stringify([d.unread, d.items.map((i) => [i.title, i.detail, i.at])]); const news = lastNews !== '' && now !== lastNews; lastNews = now; unread = d.unread; badge(); if (news) freshen(); } catch { /* shown on next poll */ } }
+let lastNews = '';
+/** Redraw a page that shows waiting work, but never while someone is typing, choosing or reading a dialog. */
+function freshen() {
+  if (S.route.view !== 'staff' || !['', 'home', 'approvals', 'leave', 'notices'].includes(S.route.sub)) return;
+  if ($('dialog[open]') || document.activeElement?.matches('input,textarea,select') || $('.going,[aria-busy=true]') || String(getSelection())) return;
+  render({ quiet: true });
+}
+setInterval(pollBell, 20000); document.addEventListener('visibilitychange', pollBell); addEventListener('online', pollBell);
 
 function toggleMenu() {
   if ($('#menu')) return closeMenu();
@@ -77,7 +85,7 @@ function toggleMenu() {
     ${MENU.map(([v, i, l]) => h`<a href="#/${v}" ${cur(v)}>${icon(i)}${t(l)}</a>`)}
     <h4>${t('Your account')}</h4>${S.me ? h`${S.me.role === 'Candidate' ? h`<a href="#/mine">${icon('doc')}${t('My applications')}</a>` : ''}<a href="#/profile">${icon('user')}${t('My profile')}</a><button type="button" data-act="logout">${icon('out')}${t('Sign out')}</button>` : h`<a href="#/login">${icon('user')}${t('Sign in')}</a>`}
     <h4>${t('Display')}</h4><button type="button" data-act="lang">${icon('lang')}${S.lang === 'bn' ? 'English' : 'বাংলা'}</button>${S.lang === 'bn' && h`<button type="button" data-act="digits">${icon('chart')}${S.digits === 'en' ? 'বাংলা সংখ্যা দেখান (১২৩)' : 'ইংরেজি সংখ্যা দেখান (123)'}</button>`}<button type="button" data-act="dark">${icon('moon')}${document.documentElement.dataset.theme === 'dark' ? t('Light mode') : t('Dark mode')}</button>
-    <button type="button" data-act="density">${icon('menu')}${document.body.classList.contains('compact') ? t('Comfortable spacing') : t('Compact spacing')}</button><button type="button" data-act="install" ${installer ? '' : 'hidden'}>${icon('bolt')}${t('Install app')}</button></nav>` });
+    <button type="button" data-act="density">${icon('menu')}${document.body.classList.contains('compact') ? t('Comfortable spacing') : t('Compact spacing')}</button>${staff && h`<button type="button" class="hide-touch" data-act="keys">${icon('board')}${t('Keyboard shortcuts')}</button>`}<button type="button" data-act="install" ${installer ? '' : 'hidden'}>${icon('bolt')}${t('Install app')}</button></nav>` });
   const d = $('dialog:last-of-type'); d.id = 'menu'; $('#burger').setAttribute('aria-expanded', 'true');
   d.addEventListener('click', (e) => { if (e.target.closest('a')) d.close(); });
   if (staff) M.staff().then((m) => paint($('[data-staffmenu]', d), m.menuHtml()));
@@ -92,7 +100,7 @@ let installer = null; addEventListener('beforeinstallprompt', (e) => { e.prevent
 on({
   menu: () => { toggleMenu(); }, lang: toggleLang, dark: toggleDark, digits: toggleDigits, retry: () => render(), skip: () => { $('#app').focus(); $('#app').scrollIntoView(); }, density: () => { save('tnhr_compact', document.body.classList.toggle('compact') ? '1' : '0'); closeMenu(); },
   install: async () => { closeMenu(); await installer?.prompt(); installer = null; },
-  logout: async () => { closeMenu(); try { await post('/api/auth/logout'); } catch { /* the local sign-out below still happens */ } signOutLocal(); unread = 0; go('home'); toast(t('You are signed out')); },
+  logout: async () => { closeMenu(); try { await post('/api/auth/logout'); } catch { /* the local sign-out below still happens */ } signOutLocal(); unread = 0; lastNews = ''; go('home'); toast(t('You are signed out')); },
   palette: async () => { if (!isStaff() || document.body.classList.contains('in-exam') || $('dialog[open]')) return; (await M.staff()).palette(); },
   bell: async () => { const d = await api('/api/staff/notifications'); unread = 0; badge(); post('/api/staff/notifications').catch(() => {});
     dialog({ title: t('Notifications'), body: h`<div class="d-body">${(await M.staff()).noticeItems(d.items)}</div>`, ready: (x) => x.addEventListener('click', (e) => { if (e.target.closest('a')) x.close(); }) }); },
@@ -100,9 +108,26 @@ on({
 });
 addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && isStaff()) { e.preventDefault(); document.dispatchEvent(new Event('palette')); }
-  if (e.key === '/' && !e.target.matches('input,textarea,select') && !$('dialog[open]')) { const s = $('#app input[type=search]'); if (s) { e.preventDefault(); s.focus(); } }
+  if (oneKey(e)) return;
+  if (e.key === '/' && keysOn() && !e.target.matches('input,textarea,select') && !$('dialog[open]')) { const s = $('#app input[type=search]'); if (s) { e.preventDefault(); s.focus(); } }
   if (e.target.matches('[role=tab]') && /^Arrow(Left|Right)$/.test(e.key)) { const all = $$('[role=tab]', e.target.parentElement), n = all[(all.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length]; n.focus(); n.click(); }
 });
+// ---------- single-key shortcuts: G then a letter opens a page, ? lists them. They can be switched off (WCAG 2.1.4). ----------
+const GO = { h: 'home', l: 'leave', r: 'self', c: 'calendar', a: 'approvals', e: 'employees', t: 'attendance', j: 'jobs', p: 'payroll' };
+const keysOn = () => read('tnhr_keys') !== '0'; let gAt = 0;
+function oneKey(e) {
+  if (!keysOn() || !isStaff() || e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input,textarea,select,[contenteditable]') || $('dialog[open]') || document.body.classList.contains('in-exam')) return false;
+  const k = e.key.toLowerCase();
+  if (k === '?') { e.preventDefault(); showKeys(); return true; }
+  if (k === 'g') { gAt = Date.now(); return true; }
+  if (GO[k] && Date.now() - gAt < 1200) { gAt = 0; e.preventDefault(); M.staff().then((m) => { if (m.pageName(GO[k])) go('staff/' + GO[k]); }); return true; }
+  return false;
+}
+async function showKeys() {
+  const m = await M.staff(), rows = Object.entries(GO).map(([k, v]) => [m.pageName(v), ['G', k.toUpperCase()]]).filter((x) => x[0]), extra = [[t('Search and commands'), ['Ctrl', 'K']], [t('Search this list'), ['/']], [t('Keyboard shortcuts'), ['?']]];
+  dialog({ title: t('Keyboard shortcuts'), body: h`<div class="d-body stack">${!keysOn() && note(t('Single-key shortcuts are off.'))}<ul class="keys">${[...extra, ...rows].map(([l, k]) => h`<li><span>${l}</span><span>${k.map((x) => h`<kbd>${x}</kbd> `)}</span></li>`)}</ul></div>`, foot: h`<div class="d-foot"><button type="button" class="btn ghost" data-act="keys.flip">${keysOn() ? t('Turn off single-key shortcuts') : t('Turn on single-key shortcuts')}</button><button type="button" class="btn" data-x>${t('Close')}</button></div>` });
+}
+on({ keys: () => { closeMenu(); showKeys(); }, 'keys.flip': (b) => { const off = keysOn(); save('tnhr_keys', off ? '0' : null); b.closest('dialog').close(); toast(off ? t('Single-key shortcuts are off.') : t('Single-key shortcuts are on.')); } });
 document.addEventListener('palette', async () => { if (!document.body.classList.contains('in-exam') && !$('dialog[open]')) (await M.staff()).palette(); });
 
 // ---------- motion: every effect is optional and stops when nobody can see it ----------
@@ -110,17 +135,21 @@ const seen = 'IntersectionObserver' in window && new IntersectionObserver((list)
 function countUp(el) { const end = +el.dataset.count, start = performance.now(); if (!end || !motionOK()) return; const f = (now) => { const p = Math.min(1, (now - start) / 700); el.textContent = num(Math.round(end * (1 - (1 - p) ** 3))); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
 function enhance(box) {
   $$('.reveal,[data-count]', box).forEach((el) => (seen && motionOK() ? seen.observe(el) : el.classList.add('in')));
-  // The WebGL layer is retired (docs/brand/archive/scene.js). The compass orbit is CSS and rests when it is off screen.
-  const orbit = $('.orbit', box); if (orbit && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => orbit.classList.toggle('paused', !e.isIntersecting)).observe(orbit);
+  // The hero scene is CSS only and rests when it is off screen.
+  const scene = $('.scene', box); if (scene && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => scene.classList.toggle('paused', !e.isIntersecting)).observe(scene);
 }
 if (motionOK() && matchMedia('(hover:hover) and (pointer:fine)').matches) {
-  let live = null;
+  let live = null, at = null; // one measurement per frame, however fast the mouse reports
   const drop = () => { if (live) { live.classList.remove('live'); live.style.removeProperty('--rx'); live.style.removeProperty('--ry'); live = null; } };
-  document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest?.('.tilt'); if (el !== live) drop(); if (!el) return;
+  const turn = () => {
+    const { target, clientX: x, clientY: y } = at; at = null;
+    const hero = target.closest?.('.hero2'), stage = hero && $('.stage', hero);
+    if (stage) { stage.style.setProperty('--sy', `${(x / innerWidth - 0.5) * 12}deg`); stage.style.setProperty('--sx', `${(0.5 - y / innerHeight) * 8}deg`); }
+    const el = target.closest?.('.tilt'); if (el !== live) drop(); if (!el) return;
     const b = el.getBoundingClientRect(), max = 2 * Math.min(8, +(el.dataset.tilt || 8)); live = el; el.classList.add('live');
-    el.style.setProperty('--ry', `${((e.clientX - b.left) / b.width - 0.5) * max}deg`); el.style.setProperty('--rx', `${(0.5 - (e.clientY - b.top) / b.height) * max}deg`);
-  }, { passive: true });
+    el.style.setProperty('--ry', `${((x - b.left) / b.width - 0.5) * max}deg`); el.style.setProperty('--rx', `${(0.5 - (y - b.top) / b.height) * max}deg`);
+  };
+  document.addEventListener('pointermove', (e) => { if (!at) requestAnimationFrame(turn); at = e; }, { passive: true });
   document.addEventListener('pointerleave', drop);
 }
 
