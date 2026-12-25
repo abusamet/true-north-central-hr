@@ -27,7 +27,7 @@ function sample(theme, l) {
    <div class="fields">${field({ name: 'a' + theme + l, label: x.f, value: x.v })}<label class="f"><span>${x.f}</span><input class="is-focus" value="${x.v}"></label><label class="f"><span>${x.f}</span><input aria-invalid="true"><span class="err">${x.e}</span></label><label class="f"><span>${x.f}</span><input disabled value="${x.v}"></label></div>
    <div class="row">${x.st.map((s, i) => pill(s, tones[i]))}</div>
    ${note(x.nt[0], 'ok')}${note(x.nt[1], 'warn')}${note(x.nt[2], 'bad')}
-   <div class="tabs"><button type="button" aria-selected="true">${x.tab[0]}</button><button type="button">${x.tab[1]}</button></div>
+   <div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true">${x.tab[0]}</button><button type="button" role="tab" aria-selected="false">${x.tab[1]}</button></div>
    <div class="stats"><div class="stat"><b>${cash(179000, l)}</b>${x.tile}<br>▲ ${x.delta}</div><div class="stat"><b>${(14).toLocaleString(l === 'bn' ? 'bn-BD' : 'en-US')}</b>${x.st[1]}</div></div>
    <div class="card"><h2 class="h3">${x.job}</h2><p style="margin:8px 0 0">${x.long}</p></div>
    <div data-money>${table([{ h: x.name, v: (r) => r[l === 'bn' ? 1 : 0] }, { h: x.amt, n: 1, v: (r) => cash(r[2], l) }], PAY)}</div>

@@ -1,4 +1,31 @@
 # Changelog
+## v0.9.0 — 2026-12-25
+No database change. Exam rules, blind marking and pay calculation are unchanged.
+
+**Brand v1.0**
+- Navy `#0A1428`, mint `#36E6B4` for actions, gold `#FFC247` for highlights. Sora for headings, Inter for text, JetBrains Mono for codes.
+- Applied to every screen, printed documents, email, app icons and a new share picture. 38 colour pairs checked, 0 failures.
+- The compass needle on the home page and loading screen is gone: it looked like a substitute for the logo. The logo itself still
+  waits for the owner's file.
+
+**Interface**
+- Home page with three sample cards in 3D that follow the mouse. Staff home has larger key figures with depth.
+- Charts grow in, buttons and cards respond to press. All of it stops with the reduced-motion setting.
+- Approvals and notifications refresh by themselves every 20 seconds, and never while someone is typing or has a dialog open.
+- Approve and Reject respond at once. If the server refuses, the row comes back with the reason.
+- Keyboard shortcuts: `?` lists them, `G` then a letter opens a page. They can be switched off.
+
+**Security and operation**
+- `TNHR_DEMO=0` starts without sample data and without the published demo passwords. Use it on every public server.
+- The server warns when demo accounts are active and other machines can connect.
+- `deploy/`: install, update and daily backup for an OVHcloud server.
+
+**Fixed**
+- Running all tests in one command could write to the real `data.sqlite3`. Tests now always use a temporary database.
+- After a file changed on a running server, browsers could load two copies of a module and staff pages failed.
+
+**Going back.** Branch `backup/pre-v0.9-2026-12-25`, or `git checkout v0.8.1`. The database is the same in both versions.
+
 ## v0.8.1 — 2026-12-24
 No database change. Exam rules, marking and pay are unchanged.
 

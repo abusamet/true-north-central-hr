@@ -5,14 +5,14 @@
 <p align="center">
 <img src="https://img.shields.io/badge/license-MIT-c9a227" alt="MIT">
 <img src="https://img.shields.io/badge/python-3.11%2B-0a1f44" alt="Python">
-<img src="https://img.shields.io/badge/version-v0.8.1-c9a227" alt="Version">
+<img src="https://img.shields.io/badge/version-v0.9.0-36e6b4" alt="Version">
 <img src="https://img.shields.io/badge/PRs-welcome-137a4b" alt="PRs welcome">
 </p>
 
 ## What it looks like
 | Home | Staff home |
 |---|---|
-| ![Home page with the 3D compass](docs/screenshots/home.jpg) | ![Staff home with first steps](docs/screenshots/staff-home.jpg) |
+| ![Home page with sample cards in 3D](docs/screenshots/home.jpg) | ![Staff home with first steps](docs/screenshots/staff-home.jpg) |
 | ![Pipeline board](docs/screenshots/pipeline.jpg) | ![Analytics in dark mode, with the source of each figure](docs/screenshots/analytics-dark.jpg) |
 
 <p><img src="docs/screenshots/employee-phone-bangla.jpg" width="240" alt="Employee home on a phone, in Bangla"> <img src="docs/screenshots/home-phone.jpg" width="240" alt="Home page on a phone"></p>
@@ -185,7 +185,8 @@ export TNHR_PUBLIC_URL=https://hr.example.com TNHR_TRUST_PROXY=1 TNHR_AUTOMATION
 Run it behind a reverse proxy that provides HTTPS. Set `TNHR_TRUST_PROXY=1` only behind such a proxy.
 
 ## Before real use
-1. Deactivate every demo account and change the Hall PIN. A "Demo workspace" label stays on pages and prints
+1. On a new server set `TNHR_DEMO=0`: it starts empty, with one administrator and no demo passwords. [`deploy/`](deploy/README.md) does
+   this for an OVHcloud server. On an installation that already has the demo data, deactivate every demo account and change the Hall PIN. A "Demo workspace" label stays on pages and prints
    until the demo candidate and employee are deactivated.
 2. Turn on two-step sign-in for administrators, and set the office location for attendance.
 3. Have your lawyer or accountant confirm the rules marked **CONFIRM** in [`RESEARCH.md`](RESEARCH.md). Tax
@@ -194,7 +195,7 @@ Run it behind a reverse proxy that provides HTTPS. Set `TNHR_TRUST_PROXY=1` only
 
 ## Going back to the previous version
 1. In the app, open **Settings → Backup** and download a backup. Also copy `data.sqlite3` with the app stopped.
-2. `git checkout v0.8.0` returns the code to v0.8.0; `git checkout brand/backup-pre-v2` returns it to v0.7.0; `git checkout backup/pre-improvement-2026-12-23`
+2. `git checkout v0.8.1` returns the code to v0.8.1 (also on branch `backup/pre-v0.9-2026-12-25`); `git checkout v0.8.0` returns it to v0.8.0; `git checkout brand/backup-pre-v2` returns it to v0.7.0; `git checkout backup/pre-improvement-2026-12-23`
    returns it to v0.6.0.
 3. Start it with the database copy you made **before** upgrading. New versions only add tables and columns,
    but the older versions have not been tested against an upgraded database.
@@ -220,7 +221,7 @@ In Bangla, the menu offers Bangla or English digits.
 - Payroll shows how each line was calculated, but it is not a certified statutory payroll. See "Before real use".
 - The Admin AI Assistant is a fixed set of offline rules, not a language model. It never acts without confirmation.
 - Device push follows the ZKTeco ADMS message format and is tested with simulated messages, not a real device.
-- The original compass logo file is not in this repository, so the name appears as text and no substitute is drawn.
+- The owner's star-needle logo file is not in this repository, so the name appears as text and no substitute is drawn.
 - Pulse and 360° results are hidden for small groups, but a database administrator can still read the tables.
 - Automatic emails carry the brand but their text is English only.
 - Not on PyPI; install from git as above.

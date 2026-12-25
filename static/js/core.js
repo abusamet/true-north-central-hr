@@ -69,7 +69,7 @@ export const code = (s) => h`<span class="code">${s}</span>`;
 /** An empty screen. `pic` names an illustration in art.js; leave it out inside small panels. */
 export const empty = (title, text, action, pic) => h`<div class="empty">${pic && raw(art(pic))}<b>${title}</b>${text && h`<p>${text}</p>`}${action}</div>`;
 export const note = (text, tone = '') => h`<div class="note ${tone}" role="${tone === 'bad' ? 'alert' : 'status'}">${ICONS[tone] && icon(tone)}<div>${text}</div></div>`;
-export const pipe = (status) => h`<ol class="pipe" aria-label="${t('Progress')}">${STAGES.map((s, i) => { const at = STAGES.indexOf(status); return h`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}>${t(s)}</li>`; })}</ol>`;
+export const pipe = (status) => h`<ol class="pipe" tabindex="0" aria-label="${t('Progress')}">${STAGES.map((s, i) => { const at = STAGES.indexOf(status); return h`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}>${t(s)}</li>`; })}</ol>`;
 export const btn = (label, act, o = {}) => h`<button type="button" class="btn ${o.cls || 'ghost'}" data-act="${act}" data-id="${o.id ?? ''}" data-v="${o.v ?? ''}" ${o.aria ? h`aria-label="${o.aria}"` : ''} ${o.off ? raw('disabled') : ''}>${o.icon ? icon(o.icon) : ''}${label}</button>`;
 export const link = (label, href, cls = 'btn ghost') => h`<a class="${cls}" href="#/${href}">${label}</a>`;
 export const kv = (pairs) => h`<dl class="kv">${pairs.filter((p) => p).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v === '' || v === null || v === undefined ? '—' : v}</dd></div>`)}</dl>`;
