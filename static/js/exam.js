@@ -23,7 +23,7 @@ export async function vExamPortal(el, r) {
   if (w) return entryForm(el, w);
   wins.sort((a, b) => ['Live', 'Upcoming', 'Window Closed'].indexOf(a.state) - ['Live', 'Upcoming', 'Window Closed'].indexOf(b.state));
   paint(el, h`<div class="stack"><div><h1>${t('Online exam')}</h1><p class="mut">${t('Choose your paper. You need your roll or Application Code and the Hall PIN from HR.')}</p></div>
-   ${wins.length ? wins.map((x) => h`<article class="card"><h2 class="h3">${x.title}</h2>${facts(x)}${x.state === 'Upcoming' ? h`<div data-cd="${x.seconds_to_start}">${count(x.seconds_to_start)}</div>` : ''}${x.state === 'Window Closed' ? h`<p class="mut">${t('This exam has ended.')}</p>` : link(t('Check in'), 'examportal/' + x.id, 'btn gold')}</article>`) : empty(t('No exam is scheduled'), t('HR will publish your exam window here.'), '', 'exam')}
+   ${wins.length ? wins.map((x) => h`<article class="card"><h2 class="h3">${x.title}</h2>${facts(x)}${x.state === 'Upcoming' ? h`<div data-cd="${x.seconds_to_start}">${count(x.seconds_to_start)}</div>` : ''}${x.state === 'Window Closed' ? h`<p class="mut">${t('This exam has ended.')}</p>` : link(t('Check in'), 'examportal/' + x.id, 'btn main')}</article>`) : empty(t('No exam is scheduled'), t('HR will publish your exam window here.'), '', 'exam')}
    <div class="card"><h2 class="h3">${t('Before you start')}</h2>${rules()}</div></div>`);
   $$('[data-cd]', el).forEach((c) => el.addEventListener('mounted', () => countdown(+c.dataset.cd, (s) => paint(c, count(s)), refresh), { once: true }));
 }
@@ -44,7 +44,7 @@ on({
 function waiting(el, r) {
   const w = r.window, live = r.paper_unlocked;
   paint(el, h`<div class="auth-wrap" style="max-width:640px"><div class="card stack"><div><h1>${w.title}</h1>${facts(w)}</div>${live ? h`${note(t('The paper is open and the timer is running.'), 'ok')}${r.leave_count > 0 && note(t('You already left the screen once. Leaving again ends the exam.'), 'bad')}` : h`<div><b>${t('The exam starts in')}</b><div data-cd>${count(w.seconds_to_start)}</div></div>${note(t('You are checked in. The paper opens by itself at the start time. Keep this page open.'))}`}
-   <div class="row">${btn(t('Open exam paper'), 'exam.open', { cls: 'gold', off: !live })}${btn(t('Use another candidate'), 'exam.drop')}</div></div></div>`);
+   <div class="row">${btn(t('Open exam paper'), 'exam.open', { cls: 'main', off: !live })}${btn(t('Use another candidate'), 'exam.drop')}</div></div></div>`);
   if (!live) el.addEventListener('mounted', () => {
     const c = $('[data-cd]', el); let id = 0;
     countdown(w.seconds_to_start, (s) => paint(c, count(s)), () => { id = setInterval(check, 2000); check(); });
@@ -67,7 +67,7 @@ async function openPaper() {
    <nav class="palette-q" aria-label="${t('Questions')}">${X.qs.map((q, i) => h`<a href="#q${i}" data-act="exam.q" data-v="${i}" id="p${i}">${num(i + 1)}</a>`)}</nav>
    <form id="xf" class="stack" autocomplete="off">${X.qs.map((q, i) => { const s = q.type === 'written' ? t('Section B: Written') : t('Section A: MCQ'), head = s !== sec; sec = s; return h`${head && h`<h2>${s}</h2>`}<fieldset class="card q" id="q${i}" tabindex="-1"><legend class="sr">${t('Question {n}', { n: num(i + 1) })}</legend><p><b>${num(i + 1)}.</b> ${q.q} <span class="mut">(${t('{n} marks', { n: num(q.marks, 1) })})</span></p>
      ${q.type === 'written' ? h`<textarea id="a${i}" rows="7" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${t('Your answer')}">${old[i] || ''}</textarea>` : q.options.map((o) => h`<label class="opt"><input type="radio" name="a${i}" value="${o}" ${old[i] === o ? raw('checked') : ''}><span>${o}</span></label>`)}</fieldset>`; })}
-   <div class="row">${btn(t('Submit exam'), 'exam.send', { cls: 'gold' })}</div></form></div>`);
+   <div class="row">${btn(t('Submit exam'), 'exam.send', { cls: 'main' })}</div></form></div>`);
   scrollTo(0, 0); marks();
   $('#xf').addEventListener('input', () => { X.dirty = true; keep({ ...kept(), answers: answers() }); marks(); });
   const stopTimer = countdown(r.seconds_left, (s) => { const e = $('#xt'); if (!e) return; s = Math.max(0, Math.ceil(s)); e.textContent = `${num(Math.floor(s / 60))}:${String(s % 60).padStart(2, '0').replace(/\d/g, (d) => num(d))}`; e.classList.toggle('low', s <= 300); }, () => finish(true, 'timer expired'));
@@ -94,7 +94,7 @@ async function leave(fromFs) {
 }
 function lock(fromFs) {
   const o = document.createElement('div'); o.id = 'lockoverlay'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', t('Exam screen locked'));
-  paint(o, h`<div><h2>${t('Exam screen locked')}</h2><p>${t('You left the exam screen. Come back now.')}</p><b>${num(5)}</b><p>${t('If you stay away, or leave a second time, the exam ends and your answers are sent.')}</p><button type="button" class="btn gold" data-back>${t('Return to the exam')}</button></div>`);
+  paint(o, h`<div><h2>${t('Exam screen locked')}</h2><p>${t('You left the exam screen. Come back now.')}</p><b>${num(5)}</b><p>${t('If you stay away, or leave a second time, the exam ends and your answers are sent.')}</p><button type="button" class="btn main" data-back>${t('Return to the exam')}</button></div>`);
   document.body.append(o); $('[data-back]', o).onclick = back; $('[data-back]', o).focus();
   X.timer = setInterval(async () => { const s = 5 - (performance.now() - X.away) / 1000; $('b', o).textContent = num(Math.max(0, Math.ceil(s))); if (s <= 0) { clearInterval(X.timer); ended(await report('return', 6)); } }, 200);
 }
@@ -118,7 +118,7 @@ async function finish(auto, reason) {
 }
 function done(auto) {
   X.done = true; X.stop(); keep(null);
-  paint($('#app'), h`<div class="auth-wrap"><div class="card stack"><h1>${t('Your exam is submitted')}</h1>${auto && note(t('It was sent automatically because time ended or you left the exam screen.'), 'warn')}<p>${t('Your answers were received. Marks are confidential. HR will publish your selection status.')}</p><div class="row">${link(t('See my status'), 'checkin', 'btn gold')}${link(t('Home'), 'home')}</div></div></div>`); scrollTo(0, 0);
+  paint($('#app'), h`<div class="auth-wrap"><div class="card stack"><h1>${t('Your exam is submitted')}</h1>${auto && note(t('It was sent automatically because time ended or you left the exam screen.'), 'warn')}<p>${t('Your answers were received. Marks are confidential. HR will publish your selection status.')}</p><div class="row">${link(t('See my status'), 'checkin', 'btn main')}${link(t('Home'), 'home')}</div></div></div>`); scrollTo(0, 0);
 }
 on({
   'exam.q': (b) => { const q = $('#q' + b.dataset.v); q.scrollIntoView({ block: 'center' }); q.focus({ preventScroll: true }); },

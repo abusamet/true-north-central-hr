@@ -3,6 +3,7 @@ exec(open('scripts/build_tokens.py').read().split("NAVY = ")[0])
 T=json.load(open('tokens.json')); F=json.load(open('fixes.json'))
 navy={int(k):v for k,v in T['navy'].items()}
 gold={int(k):v for k,v in T['gold'].items()}
+mint={int(k):v for k,v in T['mint'].items()}
 neu ={int(k):v for k,v in T['neutral'].items()}
 SL,SD=T['sem_light'],T['sem_dark']; W=neu[0]
 
@@ -18,18 +19,20 @@ groups['Light mode — text']=[
  r('Muted text / sunken',neu[600],neu[100],4.5,'text'),
  r('Heading',navy[900],W,4.5,'text'),
  r('Link',navy[700],W,4.5,'text'),
- r('Gold as text (accent-text-safe)',gold[700],W,4.5,'text'),
+ r('Mint as text (accent-text-safe)',mint[700],W,4.5,'text'),
+ r('Gold as text (gold-700)',gold[700],W,4.5,'text'),
 ]
 groups['Light mode — actions']=[
  r('Primary button',"#ffffff",navy[900],4.5,'text'),
  r('Primary button hover',"#ffffff",navy[800],4.5,'text'),
  r('Secondary button',navy[900],navy[50],4.5,'text'),
- r('Gold fill + navy text',navy[900],gold[500],4.5,'text'),
- r('Gold fill hover + navy text',navy[900],gold[400],4.5,'text'),
+ r('Mint fill + navy text (main action)',navy[900],mint[500],4.5,'text'),
+ r('Mint fill hover + navy text',navy[900],mint[300],4.5,'text'),
+ r('Gold highlight + navy text',navy[900],gold[500],4.5,'text'),
 ]
 groups['Light mode — non-text (WCAG 2.2 SC 1.4.11, 3:1)']=[
  r('Input / component border',neu[500],W,3.0,'non-text'),
- r('Focus ring',gold[700],W,3.0,'non-text'),
+ r('Focus ring',mint[700],W,3.0,'non-text'),
  r('success border-strong',F['sem_strong']['success'],W,3.0,'non-text'),
  r('warning border-strong',F['sem_strong']['warning'],W,3.0,'non-text'),
  r('danger border-strong',F['sem_strong']['danger'],W,3.0,'non-text'),
@@ -40,10 +43,10 @@ groups['Dark mode']=[
  r('Body text / elevated',navy[100],navy[900],4.5,'text'),
  r('Secondary text',navy[200],navy[950],4.5,'text'),
  r('Muted text',navy[400],navy[950],4.5,'text'),
- r('Link / accent',gold[400],navy[950],4.5,'text'),
- r('Primary button (navy on gold)',navy[900],gold[500],4.5,'text'),
+ r('Link / accent',mint[400],navy[950],4.5,'text'),
+ r('Primary button (navy on mint)',navy[900],mint[500],4.5,'text'),
  r('Input / component border',navy[500],navy[900],3.0,'non-text'),
- r('Focus ring',gold[400],navy[950],3.0,'non-text'),
+ r('Focus ring',mint[400],navy[950],3.0,'non-text'),
 ]
 g=[]
 for n in SL: g.append(r(f'{n} text on {n} bg',SL[n]['text'],SL[n]['bg'],4.5,'text'))
@@ -66,10 +69,10 @@ for title,rows in groups.items():
     L.append('')
 L+=['## Prohibited pairs (documented so they are never reintroduced)','',
     '| Pair | Ratio | Why it is banned |','|---|---|---|',
-    f'| gold-500 text on white | {contrast(gold[500],W):.2f}:1 | Fails AA for text by a wide margin. Gold is an identity colour, not a text colour on light surfaces. |',
-    f'| white text on gold-500 | {contrast("#ffffff",gold[500]):.2f}:1 | Same pair inverted. Gold fills take navy text only. |',
-    f'| gold-500 focus ring on white | {contrast(gold[500],W):.2f}:1 | Fails SC 1.4.11 (needs 3:1). Use gold-700 on light surfaces. |',
-    f'| gold-600 text on white | {contrast(gold[600],W):.2f}:1 | Passes non-text (3:1) but fails text (4.5:1). Never use for text. |',
+    f'| mint-500 text on white | {contrast(mint[500],W):.2f}:1 | Fails AA. On light surfaces mint is a fill with navy text; use mint-700 for text. |',
+    f'| white text on mint-500 | {contrast("#ffffff",mint[500]):.2f}:1 | Same pair inverted. Mint and gold fills take navy text only. |',
+    f'| gold-500 text on white | {contrast(gold[500],W):.2f}:1 | Fails AA. Gold is a highlight fill, or text on navy. |',
+    f'| mint-500 focus ring on white | {contrast(mint[500],W):.2f}:1 | Fails SC 1.4.11 (needs 3:1). Use mint-700 on light surfaces. |',
     '']
 L+=['## Decorative exemptions','',
     f'`--tn-border-subtle` (neutral-200, {contrast(neu[200],W):.2f}:1 on white) is intentionally',

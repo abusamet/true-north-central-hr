@@ -3,6 +3,7 @@ exec(open('scripts/build_tokens.py').read().split("NAVY = ")[0])
 T=json.load(open('tokens.json'))
 navy={int(k):v for k,v in T['navy'].items()}
 gold={int(k):v for k,v in T['gold'].items()}
+mint={int(k):v for k,v in T['mint'].items()}
 neu ={int(k):v for k,v in T['neutral'].items()}
 
 def row(label,fg,bg,req,kind='text'):

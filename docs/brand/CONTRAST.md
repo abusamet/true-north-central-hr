@@ -11,30 +11,32 @@ non-text UI component boundaries and state indicators (SC 1.4.11).
 | Role | Foreground | Background | Ratio | Required | Result |
 |---|---|---|---|---|---|
 | Body text / surface | `#1f2125` | `#ffffff` | 16.12:1 | 4.5:1 | PASS |
-| Body text / page | `#1f2125` | `#f8fafd` | 15.42:1 | 4.5:1 | PASS |
+| Body text / page | `#1f2125` | `#f9fafd` | 15.45:1 | 4.5:1 | PASS |
 | Secondary text | `#4d5055` | `#ffffff` | 8.09:1 | 4.5:1 | PASS |
 | Muted text / surface | `#696c71` | `#ffffff` | 5.27:1 | 4.5:1 | PASS |
 | Muted text / sunken | `#696c71` | `#f1f2f5` | 4.71:1 | 4.5:1 | PASS |
-| Heading | `#0a1f44` | `#ffffff` | 16.25:1 | 4.5:1 | PASS |
-| Link | `#324d7a` | `#ffffff` | 8.47:1 | 4.5:1 | PASS |
-| Gold as text (accent-text-safe) | `#8a6c00` | `#ffffff` | 4.97:1 | 4.5:1 | PASS |
+| Heading | `#0a1428` | `#ffffff` | 18.36:1 | 4.5:1 | PASS |
+| Link | `#2e4065` | `#ffffff` | 10.31:1 | 4.5:1 | PASS |
+| Mint as text (accent-text-safe) | `#00795b` | `#ffffff` | 5.40:1 | 4.5:1 | PASS |
+| Gold as text (gold-700) | `#8e6500` | `#ffffff` | 5.23:1 | 4.5:1 | PASS |
 
 ## Light mode — actions
 
 | Role | Foreground | Background | Ratio | Required | Result |
 |---|---|---|---|---|---|
-| Primary button | `#ffffff` | `#0a1f44` | 16.25:1 | 4.5:1 | PASS |
-| Primary button hover | `#ffffff` | `#1c345e` | 12.34:1 | 4.5:1 | PASS |
-| Secondary button | `#0a1f44` | `#f0f5ff` | 14.86:1 | 4.5:1 | PASS |
-| Gold fill + navy text | `#0a1f44` | `#c9a227` | 6.72:1 | 4.5:1 | PASS |
-| Gold fill hover + navy text | `#0a1f44` | `#d4b356` | 8.03:1 | 4.5:1 | PASS |
+| Primary button | `#ffffff` | `#0a1428` | 18.36:1 | 4.5:1 | PASS |
+| Primary button hover | `#ffffff` | `#192743` | 14.87:1 | 4.5:1 | PASS |
+| Secondary button | `#0a1428` | `#f2f5fb` | 16.81:1 | 4.5:1 | PASS |
+| Mint fill + navy text (main action) | `#0a1428` | `#36e6b4` | 11.49:1 | 4.5:1 | PASS |
+| Mint fill hover + navy text | `#0a1428` | `#91f6d1` | 14.26:1 | 4.5:1 | PASS |
+| Gold highlight + navy text | `#0a1428` | `#ffc247` | 11.42:1 | 4.5:1 | PASS |
 
 ## Light mode — non-text (WCAG 2.2 SC 1.4.11, 3:1)
 
 | Role | Foreground | Background | Ratio | Required | Result |
 |---|---|---|---|---|---|
 | Input / component border | `#898c91` | `#ffffff` | 3.37:1 | 3.0:1 | PASS |
-| Focus ring | `#8a6c00` | `#ffffff` | 4.97:1 | 3.0:1 | PASS |
+| Focus ring | `#00795b` | `#ffffff` | 5.40:1 | 3.0:1 | PASS |
 | success border-strong | `#5f9a70` | `#ffffff` | 3.31:1 | 3.0:1 | PASS |
 | warning border-strong | `#bd8047` | `#ffffff` | 3.31:1 | 3.0:1 | PASS |
 | danger border-strong | `#d07268` | `#ffffff` | 3.34:1 | 3.0:1 | PASS |
@@ -44,14 +46,14 @@ non-text UI component boundaries and state indicators (SC 1.4.11).
 
 | Role | Foreground | Background | Ratio | Required | Result |
 |---|---|---|---|---|---|
-| Body text | `#e1eaf9` | `#010e2d` | 15.73:1 | 4.5:1 | PASS |
-| Body text / elevated | `#e1eaf9` | `#0a1f44` | 13.42:1 | 4.5:1 | PASS |
-| Secondary text | `#c9d7ee` | `#010e2d` | 13.10:1 | 4.5:1 | PASS |
-| Muted text | `#8da4ca` | `#010e2d` | 7.53:1 | 4.5:1 | PASS |
-| Link / accent | `#d4b356` | `#010e2d` | 9.42:1 | 4.5:1 | PASS |
-| Primary button (navy on gold) | `#0a1f44` | `#c9a227` | 6.72:1 | 4.5:1 | PASS |
-| Input / component border | `#6e87b2` | `#0a1f44` | 4.47:1 | 3.0:1 | PASS |
-| Focus ring | `#d4b356` | `#010e2d` | 9.42:1 | 3.0:1 | PASS |
+| Body text | `#e4eaf4` | `#040b1a` | 16.27:1 | 4.5:1 | PASS |
+| Body text / elevated | `#e4eaf4` | `#0a1428` | 15.19:1 | 4.5:1 | PASS |
+| Secondary text | `#cdd6e8` | `#040b1a` | 13.46:1 | 4.5:1 | PASS |
+| Muted text | `#93a4c3` | `#040b1a` | 7.81:1 | 4.5:1 | PASS |
+| Link / accent | `#6aefc3` | `#040b1a` | 13.81:1 | 4.5:1 | PASS |
+| Primary button (navy on mint) | `#0a1428` | `#36e6b4` | 11.49:1 | 4.5:1 | PASS |
+| Input / component border | `#7486aa` | `#0a1428` | 5.01:1 | 3.0:1 | PASS |
+| Focus ring | `#6aefc3` | `#040b1a` | 13.81:1 | 3.0:1 | PASS |
 
 ## Semantic states
 
@@ -76,10 +78,10 @@ non-text UI component boundaries and state indicators (SC 1.4.11).
 
 | Pair | Ratio | Why it is banned |
 |---|---|---|
-| gold-500 text on white | 2.42:1 | Fails AA for text by a wide margin. Gold is an identity colour, not a text colour on light surfaces. |
-| white text on gold-500 | 2.42:1 | Same pair inverted. Gold fills take navy text only. |
-| gold-500 focus ring on white | 2.42:1 | Fails SC 1.4.11 (needs 3:1). Use gold-700 on light surfaces. |
-| gold-600 text on white | 3.30:1 | Passes non-text (3:1) but fails text (4.5:1). Never use for text. |
+| mint-500 text on white | 1.60:1 | Fails AA. On light surfaces mint is a fill with navy text; use mint-700 for text. |
+| white text on mint-500 | 1.60:1 | Same pair inverted. Mint and gold fills take navy text only. |
+| gold-500 text on white | 1.61:1 | Fails AA. Gold is a highlight fill, or text on navy. |
+| mint-500 focus ring on white | 1.60:1 | Fails SC 1.4.11 (needs 3:1). Use mint-700 on light surfaces. |
 
 ## Decorative exemptions
 
@@ -88,4 +90,4 @@ below 3:1. It is a decorative hairline only. It must never be the sole means of
 identifying a control or a state. Any border that carries meaning on its own uses
 `--tn-border-component` or a `*-border-strong` token above.
 
-**36 pairs verified, 0 failures.**
+**38 pairs verified, 0 failures.**
