@@ -4,7 +4,7 @@ import json, os, secrets, sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .core import hash_password, make_application_id, make_roll
+from .core import hash_password, make_application_id, make_roll, valid_email
 from .payroll import PAYROLL_SETTINGS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -189,8 +189,24 @@ def init_db(seed: bool = True):
         c.execute("INSERT INTO settings(k,v) VALUES('qr_secret',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (secrets.token_hex(24),))
     c.commit(); ensure_defaults(c)
     if seed and c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-        seed_data(c)
+        if os.environ.get("TNHR_DEMO", "1") == "0":
+            try:
+                first_admin(c)
+            except SystemExit:
+                c.close(); raise
+        else:
+            seed_data(c)
     c.close(); _READY.add(str(DB_PATH))
+
+def first_admin(c):
+    """A real installation starts empty, with one Super Admin named by the owner and none of the published demo passwords."""
+    email, pw = os.environ.get("TNHR_ADMIN_EMAIL", "").strip().lower(), os.environ.get("TNHR_ADMIN_PASSWORD", "")
+    if not valid_email(email) or len(pw) < 12:
+        raise SystemExit("TNHR_DEMO=0 needs TNHR_ADMIN_EMAIL and TNHR_ADMIN_PASSWORD (12 characters or more) for the first start.")
+    c.execute("INSERT INTO users(name,email,pw,role,profile,username,must_change_password) VALUES('Administrator',?,?,'Super Admin','{}',?,1)",
+              (email, hash_password(pw), email.split("@")[0]))
+    c.execute("INSERT INTO audit(actor,action,detail,created) VALUES('system','setup','First administrator created',?)", (datetime.now().isoformat(timespec="seconds"),))
+    c.commit()
 
 def seed_data(c):
     now = datetime.now().isoformat(timespec="seconds")

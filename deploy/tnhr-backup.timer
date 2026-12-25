@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily backup of True North Central HR
+
+[Timer]
+OnCalendar=*-*-* 02:20
+Persistent=true
+
+[Install]
+WantedBy=timers.target
